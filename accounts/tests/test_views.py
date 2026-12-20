@@ -160,3 +160,95 @@ class AccountViewsTests(TestCase):
         resp = custom_429(req)
         self.assertEqual(resp.status_code, 429)
         self.assertIn(b"429", resp.content)
+
+    def test_signup_creates_unverified_user_and_sends_verification_email(self):
+        resp = self.client.post(
+            reverse("accounts:signup"),
+            {
+                "email": "NewUser@Example.com",
+                "first_name": "Jane",
+                "last_name": "Doe",
+                "password1": "VeryStrongPass!99",
+                "password2": "VeryStrongPass!99",
+            },
+        )
+        self.assertRedirects(resp, reverse("accounts:login"), fetch_redirect_response=False)
+        created = User.objects.get(email="newuser@example.com")
+        self.assertFalse(created.is_email_verified)
+        self.assertEqual(created.first_name, "Jane")
+        self.assertEqual(len(mail.outbox), 1)
+        # Plain-text body must contain the full clickable activation link and verify cleanly
+        self.assertIn("/accounts/verify_email/", mail.outbox[0].body)
+        link_line = next(
+            line.strip()
+            for line in mail.outbox[0].body.splitlines()
+            if "/accounts/verify_email/" in line
+        )
+        verify_path = link_line.split("testserver", 1)[-1]
+        verify_resp = self.client.get(verify_path)
+        self.assertRedirects(verify_resp, reverse("accounts:login"), fetch_redirect_response=False)
+        created.refresh_from_db()
+        self.assertTrue(created.is_email_verified)
+
+    def test_signup_rejects_duplicate_email_and_mismatched_passwords(self):
+        resp = self.client.post(
+            reverse("accounts:signup"),
+            {
+                "email": self.user.email,
+                "password1": "VeryStrongPass!99",
+                "password2": "DifferentPass!99",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(User.objects.filter(email=self.user.email).count(), 1)
+
+    def test_resend_2fa_enforces_cooldown_and_resends_after_cooldown(self):
+        self.user.enabled_2fa = True
+        self.user.save(update_fields=["enabled_2fa"])
+
+        self.client.post(
+            reverse("accounts:login"),
+            {"email": self.user.email, "password": self.password},
+        )
+        first_code = self.client.session["2fa_code"]
+        self.assertEqual(len(mail.outbox), 1)
+
+        # Immediate resend blocked by 60s cooldown
+        resp_cooldown = self.client.post(reverse("accounts:resend_2fa"))
+        self.assertRedirects(resp_cooldown, reverse("accounts:verify_2fa"), fetch_redirect_response=False)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.client.session["2fa_code"], first_code)
+
+        # Simulate elapsed cooldown -> sends fresh code
+        session = self.client.session
+        session["2fa_created_at"] = int(session["2fa_created_at"]) - 120
+        session.save()
+
+        resp_resent = self.client.post(reverse("accounts:resend_2fa"))
+        self.assertRedirects(resp_resent, reverse("accounts:verify_2fa"), fetch_redirect_response=False)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_profile_update_and_password_change_flow(self):
+        self.client.force_login(self.user)
+        resp = self.client.post(
+            reverse("accounts:profile"),
+            {"first_name": "Alice", "last_name": "Smith"},
+        )
+        self.assertRedirects(resp, reverse("accounts:profile"), fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Alice")
+        self.assertEqual(self.user.last_name, "Smith")
+
+        pw_resp = self.client.post(
+            reverse("accounts:password_change"),
+            {
+                "old_password": self.password,
+                "new_password1": "NewStrongPass!456",
+                "new_password2": "NewStrongPass!456",
+            },
+        )
+        self.assertRedirects(
+            pw_resp, reverse("accounts:password_change_done"), fetch_redirect_response=False
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewStrongPass!456"))

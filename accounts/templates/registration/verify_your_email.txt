@@ -1,0 +1,10 @@
+Bonjour {{ user.get_full_name|default:user.email }},
+
+Merci pour votre inscription. Pour activer votre compte et poursuivre le processus d'inscription, cliquez sur le lien ci-dessous :
+
+{{ activation_link }}
+
+Si vous ne vous êtes pas inscrit, veuillez ignorer cet e-mail.
+
+Cordialement,
+...

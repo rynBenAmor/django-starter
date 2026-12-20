@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      DJANGO_IS_PRODUCTION: "False"
+      DJANGO_SECRET_KEY: "ci-test-secret-key-not-used-in-production-0123456789abcdef"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      DB_TYPE: "sqlite"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Django system checks (strict warnings)
+        run: python -Wd manage.py check
+
+      - name: Verify no missing migrations
+        run: python -Wd manage.py makemigrations --check --dry-run
+
+      - name: Run test suite
+        run: python -Wd manage.py test --verbosity=2

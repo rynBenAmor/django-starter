@@ -10,12 +10,13 @@ Guidance for AI coding agents working on this Django 6.1.4 starter project.
 
 A "maximalist" Django 6.1.4 starter kit that ships with:
 
-- Auth workflow + modular hardened settings (`a_django_starter/settings/{base,dev,prod}.py`) + Django 6 CSP (report-only)
-- Bootstrap 5 built through **Vite**, Font Awesome 6 Free via CDN
+- Auth workflow (signup, email verification, 6-digit session 2FA + resend, profile update, password change/reset) + modular hardened settings (`a_django_starter/settings/{base,dev,prod}.py`) + enforced Django 6 CSP + `django.tasks` email queue + `/healthz/`
+- Bootstrap 5 + Font Awesome 7 Free bundled locally through **Vite**
 - Static + media configured for production
 - i18n (translation) and a light/dark theme toggler
 - Payment integrations scaffolded (Flouci, Paymee)
-- Utility layer (filters, components, widgets, decorators, mixins, payments, SEO, management commands) **centralized in the `a_core/` app**
+- Utility layer (filters, components, widgets, decorators, mixins, payments, SEO, tasks, management commands) **centralized in the `a_core/` app**
+- Hardened Nginx config (`nginx/starter-file-for-nginx`), multi-stage `Dockerfile`, `compose.yaml`, and GitHub Actions CI (`.github/workflows/ci.yml`)
 - 3rd-party helpers: `django-ratelimit`, `django-browser-reload`
 - Optional Postgres (SQLite is the default)
 
@@ -31,7 +32,7 @@ The project is meant to be a baseline that gets extended, so prefer **small, com
 | Python deps | `requirements.txt` (includes `django-ratelimit`, `django-browser-reload==1.18.0`) |
 | Frontend bundler | Vite |
 | CSS | Bootstrap 5 |
-| Icons | Font Awesome 6 Free (CDN) |
+| Icons | Font Awesome 7 Free (bundled locally via Vite) |
 | DB | SQLite (default) or PostgreSQL |
 | Email | SMTP |
 | Live reload | `django-browser-reload` (toggleable) |
@@ -43,7 +44,7 @@ Assume **no TypeScript, no SPA framework, no Tailwind** unless the user explicit
 ## 3. Repository Layout (expected)
 
 - `a_django_starter/` — Modular settings package (`settings/base.py`, `settings/dev.py`, `settings/prod.py`), URLs, WSGI/ASGI, logging config
-- `a_core/` — Shared starter utilities: `decorators.py`, `mixins.py`, `fields.py`, `widgets.py`, `seo.py`, `payments/`, `templatetags/`, `utils/`, `management/commands/`, `templates/widgets/`
+- `a_core/` — Shared starter utilities: `decorators.py`, `mixins.py`, `fields.py`, `widgets.py`, `seo.py`, `tasks.py`, `views.py` (`/healthz/`), `payments/`, `templatetags/`, `utils/`, `management/commands/`, `templates/widgets/`
 - `accounts/` — Custom `User` model, auth/2FA views, forms, middlewares, and registration/profile templates
 - `home/` — Starter homepage app (can be replaced or deleted)
 - `templates/` — Shared base layout, includes/components, emails, and HTTP error templates

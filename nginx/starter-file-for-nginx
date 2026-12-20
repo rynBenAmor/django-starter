@@ -1,170 +1,191 @@
-#this is a starter Nginx configuration file for a Django project with security and performance optimizations (edit as needed).
-# it should exist in /etc/nginx/sites-available/myproject.conf
-# and be symlinked to /etc/nginx/sites-enabled/myproject.conf
-# also, can edit /etc/nginx/nginx.conf for global settings
+# =============================================================================
+# Hardened Starter Nginx Configuration for Django 6.1 (django-starter)
+# =============================================================================
+# Setup guide:
+#   1. Copy to /etc/nginx/sites-available/myproject.conf and edit domain + $base
+#   2. Symlink:  sudo ln -s /etc/nginx/sites-available/myproject.conf /etc/nginx/sites-enabled/
+#   3. Rate-limit zones (put the two `limit_req_zone` lines inside `http { }` in
+#      /etc/nginx/nginx.conf or /etc/nginx/conf.d/ratelimit.conf):
+#        limit_req_zone $binary_remote_addr zone=general_limit:10m rate=10r/s;
+#        limit_req_zone $binary_remote_addr zone=auth_limit:10m rate=5r/m;
+#   4. Issue TLS cert:
+#        sudo apt install certbot python3-certbot-nginx
+#        sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com
+#   5. Verify & reload:
+#        sudo nginx -t && sudo systemctl reload nginx
+#
+# Notes:
+#   - Django trusts X-Real-IP / X-Forwarded-For only from settings.TRUSTED_PROXIES
+#     (default: 127.0.0.1,::1). Keep Nginx -> Gunicorn on 127.0.0.1:8000 (or add
+#     your proxy container IP to TRUSTED_PROXIES in .env).
+#   - Django already emits HSTS, X-Frame-Options, and Content-Security-Policy on
+#     dynamic responses; Nginx adds nosniff/sandbox on /static/ and /media/.
+# =============================================================================
 
-# to create the symlink:
+upstream django_app {
+    server 127.0.0.1:8000 fail_timeout=0;
+    keepalive 16;
+}
 
-# sudo nano /etc/nginx/sites-available/myproject (no extension) then paste the code below (minus the certbot section)
-# sudo apt install certbot
-# sudo apt install certbot python3-certbot-nginx
-# sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com
-# sudo nginx -t && sudo systemctl reload nginx
-
-
-# *** ---  Nginx Configuration for Django Project --- ****
-
-# --- HTTPS Server Block ---
+# --- Drop requests with unrecognized Host headers (HTTP & HTTPS) ---
 server {
-    # --- Domain Names ---
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+
+# --- HTTP -> HTTPS redirect (keeps Let's Encrypt ACME challenges working) ---
+server {
+    listen 80;
+    listen [::]:80;
     server_name yourdomain.com www.yourdomain.com;
 
-    # --- Project Base Directory ---
-    set $base /path/to/project;
-
-    # set a bad bot variable
-    set $bad_bot 0;
-
-    # --- Logging ---
-    access_log /var/log/nginx/access.log;
-    error_log /var/log/nginx/error.log warn;
-
-    # --- Security Headers ---
-    add_header X-XSS-Protection "1; mode=block" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),magnetometer=(),gyroscope=(),fullscreen=(self),payment=()" always;
-    # add_header Content-Security-Policy "..."; # Uncomment and customize as needed
-
-    # --- Host Restriction ---
-    if ($host !~ ^(yourdomain\.com|www\.yourdomain\.com)$) {
-        return 400;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        allow all;
     }
 
-    # --- Restrict HTTP Methods ---
-    if ($request_method !~ ^(GET|POST)$) {
-        return 405;
-    }
-
-    # --- Favicon ---
-    location = /favicon.ico {
-        access_log off;
-        log_not_found off;
-        alias $base/path/to/favicon.ico;
-    }
-
-    # --- robots.txt ---
-    location = /robots.txt {
-        log_not_found off;
-        alias $base/path/to/robots.txt;
-    }
-
-    # --- Static Files ---
-    location /static/ {
-        alias $base/staticfiles/;
-        autoindex off;
-        expires 7d;
-        add_header Cache-Control "public, max-age=604800, immutable";
-        etag off;
-        access_log off;
-    }
-
-    # --- Media Files ---
-    location /media/ {
-        alias $base/media/;
-        access_log off;
-        autoindex off;
-        expires 30d;
-        add_header Cache-Control "public, max-age=2592000";
-    }
-
-    # --- Pass sitemap.xml to backend ---
-    location = /sitemap.xml {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    # --- Block Suspicious User-Agents ---    
-
-    if ($http_user_agent ~* (masscan|python|curl|wget|libwww|scan|nmap|nikto|fuzzer|scrapy|httpclient|Go-http-client|perl|ruby|php|^$)) {
-        set $bad_bot 1;
-    }
-
-    # WHITELIST SOCIAL MEDIA BOTS
-    if ($http_user_agent ~* (Googlebot|Bingbot|LinkedInBot|Slackbot|Twitterbot|facebookexternalhit|WhatsApp|TelegramBot|Pinterest)) {
-        set $bad_bot 0;
-    }
-
-    if ($bad_bot = 1) {
-        return 403;
-    }
-
-
-    # --- Block Exploit Attempts ---
-    location ~* (eval\()|(union.*select)|(base64_) {
-        return 403;
-    }
-
-    # --- Block Common Masscan Directories ---
-    location ~* ^/(api|admin|config|src|storage|wordpress|public|tmp|aws|s3)[/]? {
-        return 404;
-        access_log /var/log/nginx/blocked_requests.log;
-    }
-
-    # --- Block Double Extensions ---
-    location ~* \.(tar|sql|bak|backup|db|log|data|old|root|archive|dump|site|wwwroot|media|forum|customers|orders|home|test|auth|engine|php|mysql|joomla|bbs|bin|store|public|src|tmp|config|aws|s3|local|clients|users|index|new|jsp|settings|ini|lock|dump|db|sqlite|mdb|yml|json|xml|php|sql|tar|zip|rar|tgz|war|jar)\.(gz|tgz|bz2|xz|zip|rar|7z)$ {
-        return 404;
-        access_log /var/log/nginx/blocked_requests.log;
-    }
-
-    # --- Block Dotfiles ---
-    location ~* ^/\. {
-        return 404;
-        access_log /var/log/nginx/blocked_requests.log;
-    }
-
-    # --- Block Dangerous/Backup/Config Files ---
-    location ~* \.(git|svn|env|bak|backup|old|swp|log|dat|pem|key|crt|csr|settings|ini|lock|aws|dump|db|sqlite|mdb|yml|json|xml|php|sql|tar|tar\.gz|tar\.bz2|tar\.xz|zip|7z|rar|tgz|war|jar)[/]?$ {
-        return 404;
-        access_log /var/log/nginx/blocked_requests.log;
-    }
-
-    # --- Main Proxy to Backend ---
     location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_connect_timeout 30s;
-        proxy_read_timeout 30s;
-        proxy_send_timeout 30s;
-        # proxy_redirect ... # Uncomment and adjust if needed
+        return 301 https://$host$request_uri;
     }
+}
 
-    # --- SSL Settings (Certbot Example, automated but can add the http2 manually) ---
-    listen 443 ssl http2;
+# --- Main HTTPS Server Block ---
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+
+    server_name yourdomain.com www.yourdomain.com;
+
+    # Project root on the server
+    set $base /var/www/django-starter;
+
+    # --- TLS (Certbot managed) ---
     ssl_certificate /etc/letsencrypt/live/yourdomain.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
-}
+    ssl_session_tickets off;
 
-# --- HTTP Redirect to HTTPS ---
-server {
-    listen 80;
-    server_name yourdomain.com www.yourdomain.com;
+    # --- Hardening & Limits ---
+    server_tokens off;
+    client_max_body_size 10M;         # matches a_core.utils.safety_utils.is_safe_upload
+    client_body_timeout 15s;
+    client_header_timeout 15s;
+    keepalive_timeout 65s;
+    send_timeout 15s;
 
-    if ($host = www.yourdomain.com) {
-        return 301 https://$host$request_uri;
+    # Allow standard web methods (add PUT|PATCH|DELETE|OPTIONS if exposing REST APIs)
+    if ($request_method !~ ^(GET|HEAD|POST)$) {
+        return 405;
     }
-    if ($host = yourdomain.com) {
-        return 301 https://$host$request_uri;
+
+    # --- Compression (replaces django-htmlmin cleanly at the edge) ---
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_types
+        text/plain
+        text/css
+        text/javascript
+        application/javascript
+        application/json
+        application/xml
+        application/rss+xml
+        image/svg+xml
+        font/woff2;
+
+    # --- Logging ---
+    access_log /var/log/nginx/django_access.log;
+    error_log /var/log/nginx/django_error.log warn;
+
+    # --- Edge Security Headers (no deprecated X-XSS-Protection) ---
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=(), interest-cohort=()" always;
+
+    # --- Block dotfiles (except /.well-known/) and secret/backup extensions ---
+    location ~* ^/\.(?!well-known/) {
+        return 404;
     }
 
-    return 404;
+    location ~* \.(env|git|svn|bak|backup|old|swp|log|pem|key|crt|csr|ini|lock|sql|sqlite|sqlite3|db|dump|tar|gz|tgz|bz2|xz|zip|7z|rar|php)$ {
+        return 404;
+    }
+
+    # --- Static Files (hashed by Django ManifestStaticFilesStorage) ---
+    location /static/ {
+        alias $base/staticfiles/;
+        autoindex off;
+        access_log off;
+        expires 1y;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # --- Media Files (sandboxed to prevent stored XSS via user-uploaded HTML/SVG) ---
+    location /media/ {
+        alias $base/media/;
+        autoindex off;
+        access_log off;
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; sandbox;" always;
+    }
+
+    # --- Health Check (exempt from rate limits & access-log noise) ---
+    location = /healthz/ {
+        access_log off;
+        proxy_pass http://django_app;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Proxy "";
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 5s;
+    }
+
+    # --- Auth Endpoints (stricter edge rate limit alongside django-ratelimit) ---
+    # Uncomment `limit_req` once `auth_limit` zone is declared in nginx.conf:
+    location ~* ^/accounts/(login|signup|verify_2fa|resend_2fa|reset_password)/$ {
+        # limit_req zone=auth_limit burst=5 nodelay;
+        # limit_req_status 429;
+        proxy_pass http://django_app;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Proxy "";
+        proxy_connect_timeout 15s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+    }
+
+    # --- Main Application Proxy ---
+    location / {
+        # limit_req zone=general_limit burst=20 nodelay;
+        # limit_req_status 429;
+        proxy_pass http://django_app;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Proxy "";
+        proxy_connect_timeout 30s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+    }
 }

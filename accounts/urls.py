@@ -1,5 +1,7 @@
 # accounts/urls.py
 from django.contrib.auth.views import (
+    PasswordChangeDoneView,
+    PasswordChangeView,
     PasswordResetCompleteView,
     PasswordResetConfirmView,
     PasswordResetDoneView,
@@ -19,12 +21,29 @@ RateLimitedPasswordResetView = method_decorator(
 )(PasswordResetView)
 
 urlpatterns = [
+    path("signup/", views.signup_view, name="signup"),
     path("verify_email/<str:uidb64>/<str:token>/", views.verify_email, name="verify_email"),
     path("verify_2fa/", views.verify_2fa, name="verify_2fa"),
+    path("resend_2fa/", views.resend_2fa_code, name="resend_2fa"),
     path("ajax/toggle-2fa-status/", views.toggle_2fa_status_ajax, name="toggle_2fa_ajax"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("profile/", views.profile_view, name="profile"),
+    path(
+        "password_change/",
+        PasswordChangeView.as_view(
+            template_name="registration/password_change_form.html",
+            success_url=reverse_lazy("accounts:password_change_done"),
+        ),
+        name="password_change",
+    ),
+    path(
+        "password_change/done/",
+        PasswordChangeDoneView.as_view(
+            template_name="registration/password_change_done.html",
+        ),
+        name="password_change_done",
+    ),
     path(
         "reset_password/",
         RateLimitedPasswordResetView.as_view(

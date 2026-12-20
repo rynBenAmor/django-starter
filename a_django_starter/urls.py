@@ -19,9 +19,11 @@ from django.contrib import admin
 from django.urls import path, include
 from django.views.generic.base import TemplateView
 
+from a_core.views import healthz_view
 
 
 urlpatterns = [
+    path("healthz/", healthz_view, name="healthz"),
     path(settings.DJANGO_CUSTOM_ADMIN_URL, admin.site.urls),
     path('accounts/', include('accounts.urls', namespace='accounts')),
     path('i18n/', include('django.conf.urls.i18n')),

@@ -16,7 +16,7 @@ from django_ratelimit.decorators import ratelimit
 from a_core.decorators import ajax_required, not_authenticated_required
 from a_core.utils.email_utils import send_2fa_code, send_verification_email
 
-from .forms import LoginForm
+from .forms import LoginForm, ProfileUpdateForm, SignupForm
 from .models import User
 
 TWO_FA_SESSION_KEYS = (
@@ -28,6 +28,7 @@ TWO_FA_SESSION_KEYS = (
 )
 TWO_FA_MAX_AGE = 15 * 60  # 15 minutes
 TWO_FA_MAX_ATTEMPTS = 5
+TWO_FA_RESEND_COOLDOWN = 60  # seconds
 
 
 def _safe_next_url(request, raw_url, fallback_name="accounts:profile"):
@@ -69,6 +70,30 @@ def verify_email(request, uidb64, token):
         return redirect("accounts:login")
 
     return render(request, "http_templates/410_invalid_token.html", status=410)
+
+
+@not_authenticated_required("accounts:profile")
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
+def signup_view(request):
+    form = SignupForm(request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            user = User.objects.create_user(
+                email=form.cleaned_data["email"],
+                password=form.cleaned_data["password1"],
+                first_name=form.cleaned_data.get("first_name", ""),
+                last_name=form.cleaned_data.get("last_name", ""),
+                is_email_verified=False,
+            )
+            send_verification_email(request, user)
+            messages.success(
+                request,
+                _("Account created! Please check your email to verify your address before logging in."),
+            )
+            return redirect("accounts:login")
+        messages.error(request, _("Please correct the errors below."))
+
+    return render(request, "registration/signup.html", {"form": form})
 
 
 @ratelimit(key="ip", rate="10/m", method="POST", block=True)
@@ -182,6 +207,40 @@ def verify_2fa(request):
     return render(request, "registration/verify_2fa.html")
 
 
+@not_authenticated_required("accounts:profile")
+@require_POST
+@ratelimit(key="ip", rate="5/15m", method="POST", block=True)
+def resend_2fa_code(request):
+    user_id = request.session.get("2fa_user_id")
+    created_at_raw = request.session.get("2fa_created_at")
+    if not user_id:
+        return render(request, "http_templates/403_prohibited.html", status=403)
+
+    try:
+        created_at = int(created_at_raw or 0)
+    except (TypeError, ValueError):
+        created_at = 0
+
+    elapsed = int(time.time()) - created_at
+    if elapsed < TWO_FA_RESEND_COOLDOWN:
+        remaining = TWO_FA_RESEND_COOLDOWN - elapsed
+        messages.warning(
+            request,
+            _("Please wait %(seconds)d seconds before requesting a new code.") % {"seconds": remaining},
+        )
+        return redirect("accounts:verify_2fa")
+
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        _clear_2fa_session(request.session)
+        return redirect("accounts:login")
+
+    send_2fa_code(request, user, email_template="emails/2fa_verification_email.html")
+    messages.info(request, _("A new 6-digit verification code has been sent to your email."))
+    return redirect("accounts:verify_2fa")
+
+
 @login_required
 @require_POST
 @ajax_required(header_value="MadeWithFetch")
@@ -198,7 +257,14 @@ def toggle_2fa_status_ajax(request):
 
 @login_required
 def profile_view(request):
-    return render(request, "accounts/profile.html", {"user": request.user})
+    form = ProfileUpdateForm(request.POST or None, instance=request.user)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, _("Your profile has been updated."))
+            return redirect("accounts:profile")
+        messages.error(request, _("Please correct the errors below."))
+    return render(request, "accounts/profile.html", {"user": request.user, "form": form})
 
 
 def custom_404(request, *args, **kwargs):

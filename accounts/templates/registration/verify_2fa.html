@@ -15,7 +15,13 @@
           {% include 'includes/components/2fa_code_input.html' %}
 
           <div class="mt-3 text-center">
-            <small class="text-muted">Didn’t receive a code? <a href="#">Resend</a></small>
+            <form method="post" action="{% url 'accounts:resend_2fa' %}" class="d-inline">
+              {% csrf_token %}
+              <small class="text-muted">
+                Didn’t receive a code?
+                <button type="submit" class="btn btn-link btn-sm p-0 align-baseline">Resend</button>
+              </small>
+            </form>
           </div>
         </div>
       </div>

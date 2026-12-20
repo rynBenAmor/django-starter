@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+*.sqlite3
+node_modules
+staticfiles
+media
+logs/*.log
+.agents
+.claude

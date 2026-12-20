@@ -5,18 +5,14 @@ from typing import Set
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sites.shortcuts import get_current_site
-
-
-
-from django.core.mail import send_mail, EmailMultiAlternatives
-
-
-
+from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.html import strip_tags
 from django.utils.http import urlsafe_base64_encode
+
+from a_core.tasks import send_email_task
 
 # Logger
 logger = logging.getLogger(__name__)
@@ -35,30 +31,31 @@ def send_verification_email(request, user):
     link = f"{scheme}://{domain}{path}"
 
     subject = "Activer votre compte"
-    html_message = render_to_string(
-        "registration/verify_your_email.html",
-        {
-            "user": user,
-            "activation_link": link,
-        },
-    )
-    plain_message = strip_tags(html_message)
+    context = {
+        "user": user,
+        "activation_link": link,
+    }
+    html_message = render_to_string("registration/verify_your_email.html", context)
+    plain_message = render_to_string("registration/verify_your_email.txt", context)
+
+    if settings.DEBUG:
+        logger.info("Verification link for %s: %s", user.email, link)
 
     try:
-        send_mail(
+        send_email_task.enqueue(
             subject=subject,
-            message=plain_message,
+            plain_message=plain_message,
             html_message=html_message,
             from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[user.email],
         )
     except Exception:
-        logger.exception("Failed to send verification email to %s", user.email)
+        logger.exception("Failed to enqueue/send verification email to %s", user.email)
 
 
 def send_2fa_code(request, user, subject="Your 2FA Code", email_template=None):
     """
-    Generates a 6-digit 2FA code, stores session info, and sends it to the user's email.
+    Generates a 6-digit 2FA code, stores session info, and enqueues delivery via Django 6 tasks.
     """
     code = f"{secrets.randbelow(1_000_000):06d}"
     request.session["2fa_user_id"] = user.id
@@ -73,9 +70,12 @@ def send_2fa_code(request, user, subject="Your 2FA Code", email_template=None):
 
     plain_message = strip_tags(html_message)
 
-    send_mail(
+    if settings.DEBUG:
+        logger.info("2FA code for %s: %s", user.email, code)
+
+    send_email_task.enqueue(
         subject=subject,
-        message=plain_message,
+        plain_message=plain_message,
         html_message=html_message,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[user.email],

@@ -1,142 +1,148 @@
-# SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the PACKAGE package.
-# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+# French translations for django-starter.
+# Copyright (C) 2026
 #
-#, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: django-starter\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2025-05-15 12:29+0100\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"Language: \n"
+"POT-Creation-Date: 2026-12-21 00:00+0100\n"
+"PO-Revision-Date: 2026-12-21 00:00+0100\n"
+"Last-Translator: \n"
+"Language-Team: French\n"
+"Language: fr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: .\accounts\forms.py:7
 msgid "Select Language"
-msgstr "sélectionner la langue"
+msgstr "Sélectionner la langue"
 
-#: .\accounts\forms.py:17 .\accounts\forms.py:19
 msgid "email"
-msgstr "courrier electronic"
+msgstr "adresse e-mail"
 
-#: .\accounts\forms.py:23 .\accounts\forms.py:26
+msgid "Email"
+msgstr "Adresse e-mail"
+
 msgid "password"
 msgstr "mot de passe"
 
-#: .\accounts\middlewares.py:29
-msgid "You must verify your email to continue."
-msgstr ""
+msgid "Password"
+msgstr "Mot de passe"
 
-#: .\accounts\templates\registration\login.html:4
-#: .\accounts\templates\registration\login.html:12
-#: .\accounts\templates\registration\login.html:33
+msgid "Confirm password"
+msgstr "Confirmer le mot de passe"
+
+msgid "First name"
+msgstr "Prénom"
+
+msgid "Last name"
+msgstr "Nom"
+
 msgid "Login"
 msgstr "Se connecter"
 
-#: .\accounts\templates\registration\login.html:41
-msgid "Don’t have an account?"
-msgstr "Vous n’avez pas de compte ?"
-
-#: .\accounts\templates\registration\login.html:42
-#: .\home\templates\home\home.html:30
-msgid "Sign up"
-msgstr "S'inscrire"
-
-#: .\accounts\templates\registration\login.html:45
-msgid "Forgot password?"
-msgstr "Mot de passe oublié?"
-
-#: .\accounts\urls.py:20
-#, fuzzy
-#| msgid "Login"
-msgid "login/"
-msgstr "Se connecter"
-
-#: .\accounts\urls.py:21
-msgid "logout/"
-msgstr "déconnexion"
-
-#: .\accounts\urls.py:22
-msgid "profile/"
-msgstr "profil"
-
-#: .\accounts\views.py:39
-msgid "Unfortunately it seems that your link has expired"
-msgstr ""
-
-#: .\accounts\views.py:50
-msgid ""
-"your account is already email verified ! it seems you have clicked an old "
-"verification link, you can connect directly"
-msgstr ""
-
-#: .\accounts\views.py:57
-msgid "Success! you account is now up and ready to go"
-msgstr ""
-
-#: .\accounts\views.py:93
-msgid ""
-"make sure to check you email for a verification link, check your spam as "
-"well "
-msgstr ""
-
-#: .\accounts\views.py:98
-msgid "invalid credentials "
-msgstr "informations d'identification non valides"
-
-#: .\accounts\views.py:100
-#, fuzzy
-#| msgid "please correct the error s of the form"
-msgid "please correct the errors of the form"
-msgstr "veuillez corriger les erreurs du formulaire"
-
-#: .\a_django_starter\settings.py:178
-msgid "English"
-msgstr "Anglais"
-
-#: .\a_django_starter\settings.py:179
-msgid "French"
-msgstr "Français"
-
-#: .\a_django_starter\urls.py:20
-msgid "accounts/"
-msgstr "comptes/"
-
-#: .\home\templates\home\home.html:3
-msgid "Welcome"
-msgstr "Bienvenue"
-
-#: .\home\templates\home\home.html:14
-msgid "Welcome back"
-msgstr "Bon retour"
-
-#: .\home\templates\home\home.html:24
-msgid "Hello, Guest!"
-msgstr "Bonjour, mr invité"
-
-#: .\home\templates\home\home.html:27
 msgid "Log in"
 msgstr "Se connecter"
 
-#: .\templates\includes\toast.html:22
-msgid "Succès"
-msgstr ""
+msgid "Log out"
+msgstr "Déconnexion"
 
-#: .\templates\includes\toast.html:23
-msgid "Erreur"
-msgstr ""
+msgid "Sign up"
+msgstr "S'inscrire"
 
-#: .\templates\includes\toast.html:24
-msgid "Avertissement"
-msgstr ""
+msgid "Create an account"
+msgstr "Créer un compte"
 
-#: .\templates\includes\toast.html:25
-msgid "Information"
-msgstr ""
+msgid "Already have an account?"
+msgstr "Vous avez déjà un compte ?"
+
+msgid "Don’t have an account?"
+msgstr "Vous n’avez pas de compte ?"
+
+msgid "Forgot password?"
+msgstr "Mot de passe oublié ?"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Save changes"
+msgstr "Enregistrer"
+
+msgid "Change password"
+msgstr "Changer le mot de passe"
+
+msgid "Update password"
+msgstr "Mettre à jour le mot de passe"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Password updated"
+msgstr "Mot de passe mis à jour"
+
+msgid "Your password has been changed successfully."
+msgstr "Votre mot de passe a été modifié avec succès."
+
+msgid "Back to profile"
+msgstr "Retour au profil"
+
+msgid "Security"
+msgstr "Sécurité"
+
+msgid "2FA is enabled"
+msgstr "La 2FA est activée"
+
+msgid "2FA is disabled"
+msgstr "La 2FA est désactivée"
+
+msgid "English"
+msgstr "Anglais"
+
+msgid "French"
+msgstr "Français"
+
+msgid "Welcome"
+msgstr "Bienvenue"
+
+msgid "Welcome back"
+msgstr "Bon retour"
+
+msgid "Hello, Guest!"
+msgstr "Bonjour !"
+
+msgid "invalid credentials "
+msgstr "Identifiants invalides."
+
+msgid "please correct the errors of the form"
+msgstr "Veuillez corriger les erreurs du formulaire."
+
+msgid "Please correct the errors below."
+msgstr "Veuillez corriger les erreurs ci-dessous."
+
+msgid "Your profile has been updated."
+msgstr "Votre profil a été mis à jour."
+
+msgid "Account created! Please check your email to verify your address before logging in."
+msgstr "Compte créé ! Veuillez vérifier votre boîte mail pour activer votre compte."
+
+msgid "An account with this email already exists."
+msgstr "Un compte avec cette adresse e-mail existe déjà."
+
+msgid "The two password fields didn't match."
+msgstr "Les deux mots de passe ne correspondent pas."
+
+msgid "2FA required! a 6-digit code was sent to your email inbox"
+msgstr "2FA requise ! Un code à 6 chiffres a été envoyé à votre adresse e-mail."
+
+msgid "A new 6-digit verification code has been sent to your email."
+msgstr "Un nouveau code de vérification à 6 chiffres a été envoyé à votre adresse e-mail."
+
+msgid "Invalid code."
+msgstr "Code invalide."
+
+msgid "Too many invalid attempts. Please log in again."
+msgstr "Trop de tentatives invalides. Veuillez vous reconnecter."
+
+msgid "Your code has expired, please re-authenticate."
+msgstr "Votre code a expiré, veuillez vous reconnecter."

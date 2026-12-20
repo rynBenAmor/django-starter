@@ -54,6 +54,11 @@ LOGGING = {
             "handlers": ["console"],
             "propagate": False,
         },
+        "a_core": {
+            "level": "INFO",
+            "handlers": ["console"],
+            "propagate": False,
+        },
         "django.template": {
             "level": "DEBUG",
             "handlers": ["file"],

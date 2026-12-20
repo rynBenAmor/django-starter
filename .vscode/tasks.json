@@ -1,0 +1,18 @@
+// crt+Lshift+p >Tasks: Run Task > Start All Servers
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Django server",
+      "type": "shell",
+      "command": "venv/Scripts/activate; python manage.py runserver",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "new",
+        "group": "servers"
+      }
+    },
+
+  ]
+}

@@ -53,6 +53,12 @@ STORAGES = {
     },
 }
 
+TASKS = {
+    "default": {
+        "BACKEND": "django.tasks.backends.database.DatabaseBackend",
+    }
+}
+
 # Django 6.1 MAILERS (SMTP)
 MAILERS = {
     "default": {

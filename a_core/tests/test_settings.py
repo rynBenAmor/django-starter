@@ -11,9 +11,11 @@ class SettingsHardeningTests(TestCase):
         self.assertLess(session_idx, locale_idx)
         self.assertLess(locale_idx, common_idx)
 
-    def test_csp_report_only_enabled_and_htmlmin_removed(self):
+    def test_enforced_csp_tasks_mailers_and_no_htmlmin(self):
         self.assertIn("django.middleware.csp.ContentSecurityPolicyMiddleware", settings.MIDDLEWARE)
-        self.assertTrue(getattr(settings, "SECURE_CSP_REPORT_ONLY", None))
+        self.assertTrue(getattr(settings, "SECURE_CSP", None))
+        self.assertNotIn("'unsafe-inline'", settings.SECURE_CSP["script-src"])
         self.assertFalse(any("htmlmin" in m for m in settings.MIDDLEWARE))
         self.assertFalse(hasattr(settings, "SECURE_BROWSER_XSS_FILTER"))
         self.assertIn("default", settings.MAILERS)
+        self.assertIn("default", settings.TASKS)

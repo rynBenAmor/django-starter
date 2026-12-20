@@ -42,17 +42,24 @@ X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
-# Django 6.0 native Content Security Policy (Report-Only until inline scripts/styles use nonces or Vite bundles)
-SECURE_CSP_REPORT_ONLY = {
+# Django 6.0 native Content Security Policy (Enforced: all JS and Font Awesome bundled locally via Vite)
+SECURE_CSP = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF, CSP.NONCE],
-    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE, "https://cdnjs.cloudflare.com"],
-    "font-src": [CSP.SELF, "https://cdnjs.cloudflare.com"],
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "font-src": [CSP.SELF],
     "img-src": [CSP.SELF, "data:", "blob:"],
     "connect-src": [CSP.SELF],
     "frame-ancestors": [CSP.NONE],
     "base-uri": [CSP.SELF],
     "form-action": [CSP.SELF],
+}
+
+# Django 6.0 Background Tasks (swap BACKEND to a persistent worker queue in production)
+TASKS = {
+    "default": {
+        "BACKEND": "django.tasks.backends.immediate.ImmediateBackend",
+    }
 }
 
 # * ----------------------------------------------------------------------------------------------------------

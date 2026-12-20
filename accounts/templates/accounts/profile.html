@@ -1,80 +1,61 @@
 {% extends 'base.html' %}
 {% load i18n %}
 
-
 {% block title %}
-    {% translate 'profile' %} - {{ user.email }}
+    {% translate 'Profile' %} - {{ user.email }}
 {% endblock title %}
 
-
 {% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body p-4">
+                    <h2 class="card-title h4 mb-3">{% translate 'Profile' %}</h2>
+                    <p class="text-muted mb-4">{{ user.email }}</p>
 
-    <div class="container">
-        <h1>profile of : {{ user.email }}</h1>
-
-        {% with state=user.enabled_2fa %}        
-        
-            <div class="form-check form-switch">
-                
-                <input id="id_2fa_input" class="form-check-input" type="checkbox" 
-                    data-2fa-status="{{state}}" 
-                    {% if state %} checked {% endif %}>
-
-                <label class="form-check-label" id="id_2fa_input_label" for="id_2fa_input">
-                    2FA is {% if state %} enabled {% else %} disabled {% endif %}
-                </label>
-
+                    <form method="post">
+                        {% csrf_token %}
+                        {% for field in form %}
+                        <div class="mb-3">
+                            <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.errors %}
+                            <div class="text-danger small">{{ field.errors|striptags }}</div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">{% translate 'Save changes' %}</button>
+                            <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-secondary">
+                                <i class="fa-solid fa-key me-1"></i> {% translate 'Change password' %}
+                            </a>
+                        </div>
+                    </form>
+                </div>
             </div>
 
-        {% endwith %}
-
-
-
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4">
+                    <h3 class="h5 mb-3">{% translate 'Security' %}</h3>
+                    {% with state=user.enabled_2fa %}
+                    <div class="form-check form-switch">
+                        <input
+                            id="id_2fa_input"
+                            class="form-check-input"
+                            type="checkbox"
+                            data-2fa-status="{{ state|yesno:'true,false' }}"
+                            data-toggle-url="{% url 'accounts:toggle_2fa_ajax' %}"
+                            {% if state %}checked{% endif %}
+                        >
+                        <label class="form-check-label" id="id_2fa_input_label" for="id_2fa_input">
+                            {% if state %}{% translate '2FA is enabled' %}{% else %}{% translate '2FA is disabled' %}{% endif %}
+                        </label>
+                    </div>
+                    {% endwith %}
+                </div>
+            </div>
+        </div>
     </div>
-
+</div>
 {% endblock content %}
-
-
-{% block extra_js %}
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const input2fa = document.getElementById('id_2fa_input');
-            const labelInput2fa = document.getElementById('id_2fa_input_label');
-            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-            const url = "{% url 'accounts:toggle_2fa_ajax' %}";
-
-            let isProcessing = false;
-
-            input2fa.addEventListener('change', function () {
-                if (isProcessing) return;
-                isProcessing = true;
-
-                fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRFToken': csrfToken,
-                        'Content-Type': 'application/json',
-                        'X-Requested-With': 'MadeWithFetch',
-                    },
-                    mode: 'same-origin'
-                })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-
-                            labelInput2fa.innerText = data.enabled_2fa == true ? "2fa is enabled" : "2fa is disabled";
-                        }
-                    })
-                    .catch(err => {
-                        console.error("AJAX error:", err);
-                        input2fa.checked = !input2fa.checked; // revert checkbox
-                    })
-                    .finally(() => {
-                        isProcessing = false;
-                    });
-            });
-        });
-    </script>
-
-{% endblock extra_js %}

@@ -10,9 +10,11 @@ from django.urls import reverse
     },
 )
 class HomeViewTests(TestCase):
-    def test_home_renders_200_with_csp_report_only_header_and_no_dummy_messages(self):
+    def test_home_renders_200_with_enforced_csp_local_assets_and_no_inline_js(self):
         resp = self.client.get(reverse("home"))
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("Content-Security-Policy-Report-Only", resp.headers)
+        self.assertIn("Content-Security-Policy", resp.headers)
+        self.assertNotIn(b"cdnjs.cloudflare.com", resp.content)
+        self.assertNotIn(b"onchange=", resp.content)
         self.assertNotIn(b"lorem ipsm", resp.content)
         self.assertNotIn(b'name="csrf-token"', resp.content)

@@ -3,8 +3,9 @@
 This project contains:
 
 - Django 6.1.4
-- The essentials of an Auth workflow, modular settings (`settings/base.py`, `dev.py`, `prod.py`), and Django 6 CSP (report-only)
-- Bootstrap 5 via Vite + Font Awesome 6 Free via CDN (for now, because I can't be bothered with webfonts 404)
+- The essentials of an Auth workflow (signup, email verification, 6-digit 2FA + resend, profile edit, password change/reset), modular settings (`settings/base.py`, `dev.py`, `prod.py`), enforced Django 6 CSP, `django.tasks` email queue, and `/healthz/`
+- Bootstrap 5 + Font Awesome 7 Free bundled locally via Vite (with webfonts in `static/webfonts/`)
+- Hardened Nginx starter config, multi-stage `Dockerfile`, `compose.yaml`, and GitHub Actions CI
 - auto browser reload via django-browser-reload==1.18.0 (toggleable using the DJANGO_BROWSER_RELOAD variable)
 - Static and media files set up (ready for production)
 - Simple translation and theme toggler (can delete or add django-modeltranslation on top of it for a complete solution, decide early or suffer)

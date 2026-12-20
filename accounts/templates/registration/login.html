@@ -53,7 +53,7 @@
           <div class="mt-4 text-center">
             <p class="mb-1">
               {% translate 'Don’t have an account?' %}
-              <a href="#">{% translate 'Sign up' %}</a>
+              <a href="{% url 'accounts:signup' %}">{% translate 'Sign up' %}</a>
             </p>
             <p class="small">
               <a href="{% url 'accounts:reset_password' %}">{% translate 'Forgot password?' %}</a>

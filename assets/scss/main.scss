@@ -1,53 +1,102 @@
 @import "../../node_modules/bootstrap/scss/bootstrap.scss";
-// * ----------------------------------------------------------------------------------------------------------
-// * Bootstrap 5.3.6 Modular Imports
-// * ----------------------------------------------------------------------------------------------------------
-/***
-// Configuration
-@import "../../node_modules/bootstrap/scss/functions";
-@import "../../node_modules/bootstrap/scss/variables";
-@import "../../node_modules/bootstrap/scss/variables-dark";
-@import "../../node_modules/bootstrap/scss/maps";
-@import "../../node_modules/bootstrap/scss/mixins";
-@import "../../node_modules/bootstrap/scss/utilities";
+@import "../../node_modules/@fortawesome/fontawesome-free/css/all.min.css";
 
-// Layout & Components
-@import "../../node_modules/bootstrap/scss/root";
-@import "../../node_modules/bootstrap/scss/reboot";
-@import "../../node_modules/bootstrap/scss/type";
-@import "../../node_modules/bootstrap/scss/images";
-@import "../../node_modules/bootstrap/scss/containers";
-@import "../../node_modules/bootstrap/scss/grid";
-@import "../../node_modules/bootstrap/scss/tables";
-@import "../../node_modules/bootstrap/scss/forms";
-@import "../../node_modules/bootstrap/scss/buttons";
-@import "../../node_modules/bootstrap/scss/transitions";
-@import "../../node_modules/bootstrap/scss/dropdown";
-@import "../../node_modules/bootstrap/scss/button-group";
-@import "../../node_modules/bootstrap/scss/nav";
-@import "../../node_modules/bootstrap/scss/navbar";
-@import "../../node_modules/bootstrap/scss/card";
-@import "../../node_modules/bootstrap/scss/accordion";
-@import "../../node_modules/bootstrap/scss/breadcrumb";
-@import "../../node_modules/bootstrap/scss/pagination";
-@import "../../node_modules/bootstrap/scss/badge";
-@import "../../node_modules/bootstrap/scss/alert";
-@import "../../node_modules/bootstrap/scss/progress";
-@import "../../node_modules/bootstrap/scss/list-group";
-@import "../../node_modules/bootstrap/scss/close";
-@import "../../node_modules/bootstrap/scss/toasts";
-@import "../../node_modules/bootstrap/scss/modal";
-@import "../../node_modules/bootstrap/scss/tooltip";
-@import "../../node_modules/bootstrap/scss/popover";
-@import "../../node_modules/bootstrap/scss/carousel";
-@import "../../node_modules/bootstrap/scss/spinners";
-@import "../../node_modules/bootstrap/scss/offcanvas";
-@import "../../node_modules/bootstrap/scss/placeholders";
+// Toast v2 component styles (extracted from toast2.html for strict CSP)
+.toast-container-v2 {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
-// Helpers
-@import "../../node_modules/bootstrap/scss/helpers";
+.toast_v2 {
+  pointer-events: auto;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  max-width: 350px;
+  padding: 16px;
+  border-radius: 8px;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transform: translateX(20px);
+  opacity: 0;
+  transition: all 0.3s ease;
+  position: relative;
 
-// Utilities API
-@import "../../node_modules/bootstrap/scss/utilities/api";
+  &.show {
+    transform: translateX(0);
+    opacity: 1;
+  }
 
-***/
+  .toast-content {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-grow: 1;
+  }
+
+  .toast-icon {
+    color: #fff;
+    font-size: 20px;
+  }
+
+  .toast-message-wrapper {
+    flex-grow: 1;
+    position: relative;
+    padding-bottom: 4px;
+  }
+
+  .toast-message {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .toast-progress {
+    position: absolute;
+    pointer-events: none;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    background-color: rgba(255, 255, 255, 0.3);
+    transform-origin: left;
+  }
+
+  .toast-close {
+    position: relative;
+    z-index: 1051;
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+    opacity: 0.8;
+    padding: 0 4px;
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-success { background-color: #28a745; }
+.toast-error { background-color: #dc3545; }
+.toast-warning { background-color: #fd7e14; }
+.toast-info { background-color: #17a2b8; }
+.toast-debug { background-color: #6c757d; }

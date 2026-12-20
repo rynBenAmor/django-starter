@@ -5,7 +5,7 @@
 <form action="{% url 'set_language' %}" method="post">
     {% csrf_token %}
     <input name="next" type="hidden" value="{{ request.get_full_path }}">
-    <select name="language" class="form-select" onchange="this.form.submit();" title="{% translate 'Select Language' %}">
+    <select name="language" class="form-select" data-auto-submit="true" title="{% translate 'Select Language' %}">
         {% for code, name in LANGUAGES %}
         <option value="{{ code }}"{% if code == LANGUAGE_CODE %} selected{% endif %}>{{ name }}</option>
         {% endfor %}
