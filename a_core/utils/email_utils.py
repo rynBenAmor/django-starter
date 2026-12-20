@@ -175,7 +175,7 @@ def email_send_safe(
 
 
 
-def email_is_allowed(self, email: str, allowed_domains: Set[str]) -> bool:
+def email_is_allowed(email: str, allowed_domains: Set[str]) -> bool:
     """
     Checks if an email's domain is in the allowed set.
 

@@ -1,10 +1,10 @@
 User-agent: *
 
 # Disallow private sections
-Disallow: /admin/*
+Disallow: /admin/
 
-# Allow the homepage and public sections
+# Allow public sections
 Allow: /
 
-
-Sitemap: https://www.example.com/sitemap.xml
+# Uncomment and update with your production domain:
+# Sitemap: https://yourdomain.com/sitemap.xml

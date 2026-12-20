@@ -1,7 +1,7 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from a_core.mixins import HoneyPotMixin, UnsavedFormWarningMixin
+from a_core.mixins import HoneyPotMixin
 
 # ? ----------------------------------------------------------------
 # ? end imports
@@ -9,7 +9,7 @@ from a_core.mixins import HoneyPotMixin, UnsavedFormWarningMixin
 
 
 
-class LoginForm(HoneyPotMixin, UnsavedFormWarningMixin, forms.Form):
+class LoginForm(HoneyPotMixin, forms.Form):
 
     email = forms.EmailField(max_length=255, required=True,
                              label=_("email"),

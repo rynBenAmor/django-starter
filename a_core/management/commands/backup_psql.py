@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tarfile
 from datetime import datetime
 from pathlib import Path
@@ -57,6 +58,11 @@ class Command(BaseCommand):
 
     # ────────────────────────────────────────────────────────────
     def _run_db_backup(self, db, backup_root, stamp):
+        if "postgresql" not in db.get("ENGINE", ""):
+            raise CommandError(
+                f"backup_psql requires a PostgreSQL database (current engine: {db.get('ENGINE')})."
+            )
+
         psql_dir = backup_root / "psql"
         psql_dir.mkdir(parents=True, exist_ok=True)
         path = psql_dir / f"backup_{db['NAME']}_{stamp}.dump"
@@ -116,11 +122,12 @@ class Command(BaseCommand):
         path = fixtures_dir / f"data_{stamp}.json"
 
         cmd = [
-            os.sys.executable,      # current Python interpreter
+            sys.executable,
             "-Xutf8",
-            "manage.py",
+            str(Path(settings.BASE_DIR) / "manage.py"),
             "clean_dump",
-            "-o", str(path),
+            "-o",
+            str(path),
         ]
 
         try:

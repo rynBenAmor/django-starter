@@ -7,6 +7,8 @@ from django.contrib.auth import logout
 from django.utils.translation import gettext_lazy as _
 import logging
 
+from a_core.utils.api_utils import get_request_ip
+
 
 logger = logging.getLogger(__name__)
 
@@ -61,26 +63,35 @@ class AdminAccessMiddleware:
 
 class IPWhitelistMiddleware:
     """
-    ? situational:
+    Situational:
     Restricts access to specified paths (e.g., admin) to whitelisted IP addresses.
-    Note: logs with 'critical' tag will promptly auto-send an email to the the settings.ADMINS list, can change to error or warning
+    Uses ``get_request_ip`` so it works behind trusted reverse proxies (like Nginx)
+    instead of matching ``REMOTE_ADDR == 127.0.0.1`` for every external client.
     """
-    
+
+    WHITELISTED_IPS = {"127.0.0.1", "::1"}
+    EXTRA_PROTECTED_PATHS: tuple[str, ...] = ()
+
     def __init__(self, get_response):
         self.get_response = get_response
-        self.WHITELISTED_IPS = {'127.0.0.1',}  # Add your trusted IPs here
-        self.PROTECTED_PATHS = [reverse('admin:index').rstrip('/'), '/another-secret-path', ] # Add your to-be-protected paths here
+
+    def _get_protected_prefixes(self) -> list[str]:
+        prefixes = [reverse("admin:index")]
+        prefixes.extend(self.EXTRA_PROTECTED_PATHS)
+        return [p if p.endswith("/") else f"{p}/" for p in prefixes if p]
 
     def __call__(self, request):
-        client_ip = request.META.get('REMOTE_ADDR')
-        for path in self.PROTECTED_PATHS:
-            if request.path_info.startswith(path):
+        client_ip = get_request_ip(request)
+        path_info = request.path_info
+        for prefix in self._get_protected_prefixes():
+            if path_info == prefix.rstrip("/") or path_info.startswith(prefix):
                 if client_ip not in self.WHITELISTED_IPS:
                     logger.critical(
                         "Blocked non-whitelisted IP: IP=%s, Path=%s, User=%s",
-                        client_ip, 
-                        request.path_info,
-                        request.user if request.user.is_authenticated else "Anonymous"
+                        client_ip,
+                        path_info,
+                        request.user if request.user.is_authenticated else "Anonymous",
                     )
-                    return render(request, 'http_templates/404.html', status=404)
+                    return render(request, "http_templates/404.html", status=404)
+                break
         return self.get_response(request)

@@ -1,88 +1,114 @@
-#https://flouci.stoplight.io/docs/flouci-payment-apis/455b330c10e0d-en-flouci-payment-api
-import requests
+# https://flouci.stoplight.io/docs/flouci-payment-apis/455b330c10e0d-en-flouci-payment-api
 import json
+from urllib import error as urllib_error
+from urllib import request as urllib_request
+
 from django.conf import settings
 
-
-# This function only creates a payment "template" or session request:
-# - You specify yourself as the receiver (via your app credentials: settings.FLOUCI_APP_TOKEN, settings.FLOUCI_APP_SECRET).
-# - You define the payment amount and provide redirect URLs.
-# 
-# If Flouci approves the request (i.e., data['result']['success'] is True),
-# it returns a secure payment link (you must handle the first redirection in the view then forget).
-# 
-# The user is then redirected to that link (a flouci.com form) to complete payment.
-# Your platform does NOT handle or collect any payment credentials.
-# 
-# Flouci is responsible for processing the transaction and will redirect (that's why no credit card params)
-# Response: the user to the success or fail URL you provided based on the outcome.
+FLOUCI_GENERATE_URL = "https://developers.flouci.com/api/generate_payment"
+FLOUCI_VERIFY_URL = "https://developers.flouci.com/api/verify_payment/{payment_id}"
+DEFAULT_TIMEOUT = 15
 
 
-def generate_flouci_payment(amount, success_link, fail_link, tracking_id=None, accept_card=True, timeout_secs=1200):
+def _get_flouci_credentials() -> tuple[str, str]:
+    app_token = getattr(settings, "FLOUCI_APP_TOKEN", None)
+    app_secret = getattr(settings, "FLOUCI_APP_SECRET", None)
+    if not app_token or not app_secret:
+        raise ValueError("FLOUCI_APP_TOKEN and FLOUCI_APP_SECRET must be configured in settings.")
+    return app_token, app_secret
+
+
+def generate_flouci_payment(
+    amount,
+    success_link,
+    fail_link,
+    tracking_id=None,
+    accept_card=True,
+    timeout_secs=1200,
+    request_timeout=DEFAULT_TIMEOUT,
+) -> dict[str, str]:
     """
     Initiates a payment session using the Flouci Payments API.
 
-    This function sends a payment request to Flouci and returns a payment URL 
-    that users can be redirected to for completing the transaction.
-
-    Args:
-        amount (int or str): The payment amount in millimes (e.g., 5000 = 5 TND).
-        success_link (str): URL to redirect the user to after a successful payment.
-        fail_link (str): URL to redirect the user to if the payment fails or is canceled.
-        tracking_id (str, optional): An internal identifier for tracking the transaction.
-        accept_card (bool): Whether to allow card payments. Defaults to True.
-        timeout_secs (int): Session expiration time in seconds. Defaults to 1200.
-
     Returns:
-        str: A Flouci-hosted URL where the user can complete the payment.
-
-    Raises:
-        ValueError: If the API call fails or the response is malformed.
-
-    Notes:
-        You must define `FLOUCI_APP_TOKEN` and `FLOUCI_APP_SECRET` in your Django settings.
-        To get credentials, register at https://www.flouci.com and upgrade to a Developer API account.
-
-    Usage:
-            def start_payment(request):
-                try:
-                    payment_url = generate_flouci_payment(
-                        amount=100,
-                        success_link="https://my-website.com/payment/success/",
-                        fail_link="https://my-website.com/payment/fail/",
-                        tracking_id="order-123"
-                    )
-                    return redirect(payment_url)
-                except ValueError as e:
-                    return JsonResponse({"error": str(e)}, status=500)
+        dict: ``{"link": <hosted_payment_url>, "payment_id": <flouci_payment_id>}``.
+              Persist ``payment_id`` and always verify it server-side with
+              ``verify_flouci_payment(payment_id)`` before fulfilling an order.
     """
-    url = "https://developers.flouci.com/api/generate_payment"
+    app_token, app_secret = _get_flouci_credentials()
 
     payload = {
-        "app_token": settings.FLOUCI_APP_TOKEN,
-        "app_secret": settings.FLOUCI_APP_SECRET,
+        "app_token": app_token,
+        "app_secret": app_secret,
         "accept_card": str(accept_card).lower(),
         "amount": str(amount),
         "success_link": success_link,
         "fail_link": fail_link,
         "session_timeout_secs": timeout_secs,
-        "developer_tracking_id": tracking_id or ""
+        "developer_tracking_id": tracking_id or "",
     }
 
-    headers = {
-        'Content-Type': 'application/json'
-    }
-
-    response = requests.post(url, headers=headers, data=json.dumps(payload))
+    req = urllib_request.Request(
+        FLOUCI_GENERATE_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
 
     try:
-        data = response.json()
-        if 'result' in data and data['result'].get('success'):
-            return data['result']['link']
+        with urllib_request.urlopen(req, timeout=request_timeout) as resp:
+            raw_body = resp.read().decode("utf-8")
+    except urllib_error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise ValueError(f"Flouci HTTP {exc.code}: {body}") from exc
+    except urllib_error.URLError as exc:
+        raise ValueError(f"Flouci connection error: {exc.reason}") from exc
+
+    try:
+        data = json.loads(raw_body)
+        result = data.get("result") or {}
+        if result.get("success") and result.get("link"):
+            return {
+                "link": result["link"],
+                "payment_id": result.get("payment_id", ""),
+            }
         raise ValueError(f"Payment creation failed: {data}")
-    except (ValueError, KeyError, json.JSONDecodeError) as e:
-        raise ValueError(f"Invalid response from Flouci: {str(e)}\nRaw response: {response.text}")
+    except (KeyError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid response from Flouci: {exc}\nRaw response: {raw_body}") from exc
 
 
+def verify_flouci_payment(payment_id: str, request_timeout=DEFAULT_TIMEOUT) -> dict:
+    """
+    Verify a Flouci payment server-side before marking an order as paid.
 
+    Never trust the ``success_link`` browser redirect alone; always call this
+    endpoint with the ``payment_id`` returned during initiation.
+    """
+    if not payment_id:
+        raise ValueError("payment_id is required.")
+    app_token, app_secret = _get_flouci_credentials()
 
+    url = FLOUCI_VERIFY_URL.format(payment_id=payment_id)
+    req = urllib_request.Request(
+        url,
+        headers={
+            "Content-Type": "application/json",
+            "apppublic": app_token,
+            "appsecret": app_secret,
+        },
+        method="GET",
+    )
+
+    try:
+        with urllib_request.urlopen(req, timeout=request_timeout) as resp:
+            raw_body = resp.read().decode("utf-8")
+    except urllib_error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise ValueError(f"Flouci verify HTTP {exc.code}: {body}") from exc
+    except urllib_error.URLError as exc:
+        raise ValueError(f"Flouci verify connection error: {exc.reason}") from exc
+
+    try:
+        return json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON from Flouci verify: {exc}") from exc

@@ -1,5 +1,6 @@
+import json
+
 from .fields import HoneyPotField
-from django.contrib import messages
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 # ? ----------------------------------------------------------------
@@ -91,11 +92,8 @@ class LowerTrimInputMixin:
 class UnsavedFormWarningMixin:
     """
     Adds a reusable unsaved-form warning for one HTML form.
-    Usage: place UnsavedFormWarningMixin inside your form class, and include {{ form.unsaved_form_warning_script|safe }} in your template.
-    Customize the warning message with `unsaved_warning_message` attribute or override `get_unsaved_warning_message()`.
-     - Optionally specify a form ID with `unsaved_form_warning_form_id` if you have multiple forms on the page (otherwise it will target the closest form).
-     - The script will automatically detect changes to form fields and prompt the user if they try to navigate away with unsaved changes. It also resets the warning state on form submission or reset.
-    
+    Usage: place UnsavedFormWarningMixin in your form class and include
+    ``{{ form.unsaved_form_warning_script }}`` inside the `<form>` in your template.
     """
 
     unsaved_warning_message = _("You have unsaved changes. Are you sure you want to leave?")
@@ -103,27 +101,47 @@ class UnsavedFormWarningMixin:
     unsaved_form_warning_form_id = None
 
     def __init__(self, *args, **kwargs):
-        self.unsaved_form_warning_form_id = kwargs.pop('unsaved_form_warning_form_id', None)
+        self.unsaved_form_warning_form_id = kwargs.pop(
+            "unsaved_form_warning_form_id",
+            self.unsaved_form_warning_form_id,
+        )
         super().__init__(*args, **kwargs)
+
+    def get_unsaved_warning_message(self):
+        return str(self.unsaved_warning_message)
+
+    @staticmethod
+    def _safe_js_literal(value: str) -> str:
+        return (
+            json.dumps(value)
+            .replace("<", "\\u003c")
+            .replace(">", "\\u003e")
+            .replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028")
+            .replace("\u2029", "\\u2029")
+        )
 
     @property
     def unsaved_form_warning_script(self):
         if not self.unsaved_form_warning_enabled:
-            return ''
+            return ""
 
-        message = str(self.unsaved_warning_message).replace("'", "\\'").replace("\n", ' ')
+        message_js = self._safe_js_literal(self.get_unsaved_warning_message())
 
         if self.unsaved_form_warning_form_id:
-            form_lookup = f"document.querySelector('#{self.unsaved_form_warning_form_id}')"
+            form_id_js = self._safe_js_literal(str(self.unsaved_form_warning_form_id))
+            form_lookup = f"document.getElementById({form_id_js})"
         else:
             form_lookup = 'document.currentScript.closest("form")'
 
-        return mark_safe(f"""
+        return mark_safe(
+            f"""
             <script>
             (function() {{
                 const form = {form_lookup};
                 if (!form) return;
 
+                const message = {message_js};
                 const initialData = new FormData(form);
                 let isDirty = false;
 
@@ -159,56 +177,15 @@ class UnsavedFormWarningMixin:
                 form.addEventListener('reset', () => {{
                     setTimeout(() => {{ isDirty = false; }}, 0);
                 }});
-
                 form.addEventListener('submit', () => {{ isDirty = false; }});
 
                 window.addEventListener('beforeunload', (event) => {{
                     if (!isDirty) return;
                     event.preventDefault();
-                    event.returnValue = '{message}';
-                    return '{message}';
+                    event.returnValue = message;
+                    return message;
                 }});
             }})();
             </script>
-            """)
-
-    def __str__(self):
-        return mark_safe(super().__str__() + self.unsaved_form_warning_script)
-
-
-# *=================================================================
-# * CBV mixins
-# *=================================================================
-
-class FormMessageMixin:
-    """
-    Adds a customizable success message after form submission.
-
-    - Use in class-based views like FormView, CreateView, or UpdateView.
-    - Customize with `success_message` and `success_message_level` class attributes.
-    - Override `get_success_message(cleaned_data)` for dynamic content.
-    - Override `get_success_message_level()` for dynamic message type.
-
-    Example:
-        class MyView(FlexibleFormMessageMixin, CreateView):
-            success_message = "User {username} created successfully!"
-            success_message_level = messages.INFO
-
-            def get_success_message(self, cleaned_data):
-                return f"Welcome, {cleaned_data['username']}!"
-    """
-    success_message = "Form submitted successfully."
-    success_message_level = messages.SUCCESS
-
-    def get_success_message(self, cleaned_data):
-        return self.success_message.format(**cleaned_data, object=getattr(self, 'object', None))
-
-    def get_success_message_level(self):
-        return self.success_message_level
-
-    def form_valid(self, form):
-        response = super().form_valid(form)
-        message = self.get_success_message(form.cleaned_data)
-        if message:
-            messages.add_message(self.request, self.get_success_message_level(), message)
-        return response
+            """
+        )

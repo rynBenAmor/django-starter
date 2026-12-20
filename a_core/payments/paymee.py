@@ -1,57 +1,50 @@
-#https://www.paymee.tn/paymee-integration-with-redirection/
-#https://www.paymee.tn/swagger.html
-#https://www.paymee.tn/
-import requests
+# https://www.paymee.tn/paymee-integration-with-redirection/
+# https://www.paymee.tn/swagger.html
 import hashlib
+import hmac
 import json
+from urllib import error as urllib_error
+from urllib import request as urllib_request
+
 from django.conf import settings
 
 PAYMEE_SANDBOX_URL = "https://sandbox.paymee.tn/api/v2/payments/create"
 PAYMEE_LIVE_URL = "https://app.paymee.tn/api/v2/payments/create"
-#GATEWAY_URL = "https://app.paymee.tn/api/v2/payments/create"
+DEFAULT_TIMEOUT = 15
 
-API_URL = PAYMEE_LIVE_URL if not settings.DEBUG else PAYMEE_SANDBOX_URL
 
-def generate_paymee_payment(amount, note, first_name, last_name, email, phone, return_url, cancel_url, webhook_url, order_id=None):
-                     
+def _get_api_url() -> str:
+    return PAYMEE_LIVE_URL if not settings.DEBUG else PAYMEE_SANDBOX_URL
+
+
+def _get_api_key() -> str:
+    api_key = getattr(settings, "PAYMEE_API_KEY", None)
+    if not api_key:
+        raise ValueError("PAYMEE_API_KEY must be configured in settings.")
+    return api_key
+
+
+def generate_paymee_payment(
+    amount,
+    note,
+    first_name,
+    last_name,
+    email,
+    phone,
+    return_url,
+    cancel_url,
+    webhook_url,
+    order_id=None,
+    request_timeout=DEFAULT_TIMEOUT,
+) -> str:
     """
-    Initiates a payment session using the Paymee Payments API.
-
-    This utility sends a POST request to Paymee with user and payment details to create a transaction session. 
-    If successful, it returns a Paymee-hosted payment URL that you can redirect the user to for completing the payment.
-
-    Unlike Flouci, Paymee requires collecting the user's personal info (name, email, phone) before initiating the request.
-
-    After the user interacts with the Paymee page, Paymee will send a webhook (server-to-server POST) to a provided 
-    `webhook_url` with the payment result (success or failure). You are expected to implement a view to handle this callback.
-
-    Args:
-        amount (float): Payment amount. Example: 220.25
-        note (str): A note or description for the payment. Example: "Order #123"
-        first_name (str): Buyer's first name. Example: "John"
-        last_name (str): Buyer's last name. Example: "Doe"
-        email (str): Buyer's email address. Example: "test@paymee.tn"
-        phone (str): Buyer's phone number. Example: "+21611222333"
-        return_url (str): URL to redirect the user after successful payment. Example: "https://www.mysite.tn/payment/finished"
-        cancel_url (str): URL to redirect the user if the payment is canceled. Example: "https://www.mysite.tn/payment/canceled"
-        webhook_url (str): URL Paymee will notify after payment completion. Must be CSRF-exempt.
-        order_id (str, optional): A unique order reference from your system. Example: "269447"
-
-    Returns:
-        str: A Paymee payment URL (e.g., https://paymee.tn/gateway/<token>) where the user can finalize the payment.
-
-    Raises:
-        ValueError: If the API call fails or returns an invalid response.
-
-    Notes:
-        - You must create and configure a Paymee merchant account as described in the Paymee API documentation.
-        - The `webhook_url` must point to a Django view that handles POST requests and validates the `check_sum`.
-        - This function does not handle webhook processing or payment verification — it only starts the session.
+    Initiates a payment session using the Paymee Payments API and returns the hosted payment URL.
     """
+    api_key = _get_api_key()
 
     headers = {
         "Content-Type": "application/json",
-        "Authorization": f"Token {settings.PAYMEE_API_KEY}"
+        "Authorization": f"Token {api_key}",
     }
     payload = {
         "amount": amount,
@@ -67,66 +60,61 @@ def generate_paymee_payment(amount, note, first_name, last_name, email, phone, r
     if order_id:
         payload["order_id"] = order_id
 
-    resp = requests.post(API_URL, data=json.dumps(payload), headers=headers)
-    data = resp.json() # or json.loads(resp.text)
+    req = urllib_request.Request(
+        _get_api_url(),
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+
+    try:
+        with urllib_request.urlopen(req, timeout=request_timeout) as resp:
+            raw_body = resp.read().decode("utf-8")
+    except urllib_error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise ValueError(f"Paymee HTTP {exc.code}: {body}") from exc
+    except urllib_error.URLError as exc:
+        raise ValueError(f"Paymee connection error: {exc.reason}") from exc
+
+    try:
+        data = json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON from Paymee: {exc}") from exc
+
     if data.get("status") and data.get("data", {}).get("payment_url"):
         return data["data"]["payment_url"]
     raise ValueError(f"Paymee initiation error: {data}")
 
 
+def _normalize_payment_status(raw_status) -> str | None:
+    if isinstance(raw_status, bool):
+        return "1" if raw_status else "0"
+    if isinstance(raw_status, int) and raw_status in (0, 1):
+        return str(raw_status)
+    if isinstance(raw_status, str):
+        lowered = raw_status.strip().lower()
+        if lowered in ("1", "true"):
+            return "1"
+        if lowered in ("0", "false"):
+            return "0"
+    return None
 
-def verify_webhook(payload):
+
+def verify_webhook(payload: dict) -> bool:
     """
-    Verifies Paymee webhook payload integrity using check_sum.
-    check_sum = md5(token + payment_status + API_KEY)
-    payload must be json.loads(payload) first
-    
-    Args:
-        payload (dict): The webhook data received from Paymee.
-    
-    Returns:
-        bool: True if the checksum is valid and the data is authentic.
+    Verifies Paymee webhook payload integrity using ``check_sum``.
+    ``check_sum = md5(token + payment_status_int + API_KEY)``
     """
-    token = payload.get("token", "")
-    status_bool = payload.get("payment_status")
-    status_int = "1" if status_bool else "0"
-    api_key = settings.PAYMEE_API_KEY
+    if not isinstance(payload, dict):
+        return False
 
-    # Rebuild the expected checksum string: token + 1 or 0 + API_KEY
-    expected = hashlib.md5(f"{token}{status_int}{api_key}".encode()).hexdigest()
+    api_key = getattr(settings, "PAYMEE_API_KEY", None)
+    token = payload.get("token")
+    provided = payload.get("check_sum")
+    status_int = _normalize_payment_status(payload.get("payment_status"))
 
-    # Compare the calculated checksum to the one provided by Paymee
-    return expected == payload.get("check_sum", "")
+    if not api_key or not token or not provided or status_int is None:
+        return False
 
-
-
-"""
-Usage example:
-
-# views.py
-from django.shortcuts import redirect, HttpResponse
-from django.views.decorators.csrf import csrf_exempt
-from a_core.payments.paymee import generate_paymee_payment, verify_webhook
-
-def start_payment(request):
-    url = generate_paymee_payment(
-        amount=220.25,
-        note="Order #123",
-        first_name="John", last_name="Doe",
-        email="john@example.com", phone="+21611222333",
-        return_url=request.build_absolute_uri("/pay/success/"),
-        cancel_url=request.build_absolute_uri("/pay/cancel/"),
-        webhook_url=request.build_absolute_uri("/pay/webhook/"),
-        order_id="ORD123"
-    )
-    return redirect(url)
-
-@csrf_exempt
-def paymee_webhook(request):
-    payload = json.loads(request.body)
-    if verify_webhook(payload):
-        # save transaction status based on payload["payment_status"]
-        return HttpResponse(status=200)
-    return HttpResponse(status=400)
-
-"""
+    expected = hashlib.md5(f"{token}{status_int}{api_key}".encode("utf-8")).hexdigest()
+    return hmac.compare_digest(expected, str(provided).strip().lower())

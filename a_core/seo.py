@@ -1,62 +1,7 @@
 """Centralized SEO helpers, canonical URL builders, and XSS-safe JSON-LD schemas.
 
-A drop-in, reusable SEO module for Django projects. Every site-specific value is
-read from Django settings (all optional), so the module works out of the box with
-sensible defaults and can be dropped into any project.
-
-Recommended settings (define in settings.py, override per environment):
-
-    # Identity --------------------------------------------------------------
-    SEO_SITE_NAME = "My Site"
-    SEO_SITE_LEGAL_NAME = "My Company Ltd"
-    SEO_SITE_SHORT_NAME = "MS"
-    SEO_LOCALE = "en-US"
-    SEO_DEFAULT_DESCRIPTION = "Short tagline or boilerplate description."
-    SEO_DEFAULT_OG_TITLE = "My Site — tagline"
-    SEO_DEFAULT_OG_IMAGE = "images/og-default.jpg"   # static path
-    SEO_LOGO = "images/logo.png"                     # static path
-
-    # Canonical origin ------------------------------------------------------
-    # If unset, falls back to SITE_URL_PREFIX, then the request host.
-    SEO_SITE_ORIGIN = "https://example.com"
-
-    # Organization / LocalBusiness node ------------------------------------
-    SEO_ORGANIZATION_TYPE = "Organization"   # or "LocalBusiness", "HardwareStore", ...
-    SEO_ORGANIZATION_EMAIL = "hello@example.com"
-    SEO_ORGANIZATION_PHONE = "+1234567890"
-    SEO_ORGANIZATION_PRICE_RANGE = "$$"      # or e.g. "100-500"
-    SEO_ORGANIZATION_PAYMENT_ACCEPTED = "Cash, Credit Card"
-    SEO_ORGANIZATION_CURRENCY = "USD"
-    SEO_ORGANIZATION_MAP_URL = "https://maps.app.goo.gl/..."
-    SEO_ORGANIZATION_SAME_AS = ["https://facebook.com/...", ...]
-    SEO_ORGANIZATION_ADDRESS = {
-        "streetAddress": "123 Main St",
-        "addressLocality": "City",
-        "postalCode": "12345",
-        "addressCountry": "US",
-    }
-    SEO_ORGANIZATION_GEO = {"latitude": 0.0, "longitude": 0.0}
-    SEO_ORGANIZATION_OPENING_HOURS = [
-        {"dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-         "opens": "09:00", "closes": "17:00"},
-    ]
-    SEO_ORGANIZATION_FOUNDER = "Jane Doe"
-
-    # URL names used in breadcrumbs (optional, safe defaults) ---------------
-    SEO_HOME_URL_NAME = ""       # e.g. "home" or "/"
-    SEO_BLOG_URL_NAME = ""       # e.g. "blog:list"
-    SEO_CONTACT_URL_NAME = ""    # e.g. "contact"
-    SEO_HOME_LABEL = "Home"
-    SEO_BLOG_LABEL = "Blog"
-    SEO_SEARCH_URL = "/search/?q={search_term_string}"
-
-Notes
------
-* Product / blog / contact schema builders are provided as *reference implementations*.
-  They expect model attributes named like the original project (``product_main.product``,
-  ``post.get_absolute_url()``, etc.). Adapt or replace them per project.
-* Everything else (canonical URLs, JSON-LD safety, breadcrumbs, site graph, SEO context)
-  is fully generic.
+Every site-specific value is read lazily from Django settings (all optional), so
+overrides in tests (`@override_settings`) and per-environment configs work cleanly.
 """
 
 from __future__ import annotations
@@ -69,15 +14,12 @@ from typing import Any
 
 from django.conf import settings
 from django.templatetags.static import static
-from django.urls import NoReverseMatch, reverse
 from django.utils.html import strip_tags
 from django.utils.safestring import SafeString, mark_safe
 
-# Optional project helper. If unavailable, fall back to a tiny extractor that
-# handles FieldFile / str / None.
 try:
     from .utils import get_safe_image_url  # type: ignore
-except ImportError:  # pragma: no cover - fallback for standalone use
+except ImportError:
 
     def get_safe_image_url(value: Any) -> str | None:  # type: ignore[misc]
         if not value:
@@ -89,25 +31,9 @@ except ImportError:  # pragma: no cover - fallback for standalone use
         return text or None
 
 
-# ---------------------------------------------------------------------------
-# Settings-driven configuration (module-level snapshots)
-# ---------------------------------------------------------------------------
 def _setting(name: str, default: Any = "") -> Any:
     return getattr(settings, name, default)
 
-
-SITE_NAME: str = _setting("SEO_SITE_NAME", "My Site")
-SITE_LEGAL_NAME: str = _setting("SEO_SITE_LEGAL_NAME", SITE_NAME)
-SITE_SHORT_NAME: str = _setting("SEO_SITE_SHORT_NAME", "")
-DEFAULT_DESCRIPTION: str = _setting("SEO_DEFAULT_DESCRIPTION", "")
-DEFAULT_OG_TITLE: str = _setting("SEO_DEFAULT_OG_TITLE", SITE_NAME)
-DEFAULT_OG_IMAGE_STATIC: str = _setting("SEO_DEFAULT_OG_IMAGE", "")
-LOGO_STATIC: str = _setting("SEO_LOGO", "")
-SITE_LOCALE: str = _setting("SEO_LOCALE", "en-US")
-SEARCH_URL_TEMPLATE: str = _setting("SEO_SEARCH_URL", "/search/?q={search_term_string}")
-
-HOME_LABEL: str = _setting("SEO_HOME_LABEL", "Home")
-BLOG_LABEL: str = _setting("SEO_BLOG_LABEL", "Blog")
 
 # Characters that could break out of <script type="application/ld+json">
 _JSON_LD_ESCAPES = {
@@ -126,6 +52,7 @@ def site_origin(request=None) -> str:
     """Return canonical scheme + host without trailing slash."""
     configured = (
         _setting("SEO_SITE_ORIGIN", "")
+        or _setting("SITE_DOMAIN_PREFIX", "")
         or _setting("SITE_URL_PREFIX", "")
     ).rstrip("/")
     if _setting("DJANGO_IS_PRODUCTION", False) and configured:
@@ -163,33 +90,6 @@ def build_canonical_url(request, *, path: str | None = None, page: int | None = 
     if page is not None and page > 1:
         return f"{url}?page={int(page)}"
     return url
-
-
-def _resolve_url(name_or_path: str, fallback: str = "/") -> str:
-    """
-    Resolve a URL name via reverse, or pass through a path / full URL unchanged.
-    Returns ``fallback`` when the name cannot be reversed.
-    """
-    if not name_or_path:
-        return fallback
-    if name_or_path.startswith(("http://", "https://", "/")):
-        return name_or_path
-    try:
-        return reverse(name_or_path)
-    except NoReverseMatch:
-        return fallback
-
-
-def _home_path() -> str:
-    return _resolve_url(_setting("SEO_HOME_URL_NAME", ""), "/")
-
-
-def _blog_path() -> str:
-    return _resolve_url(_setting("SEO_BLOG_URL_NAME", ""), "/")
-
-
-def _contact_path() -> str:
-    return _resolve_url(_setting("SEO_CONTACT_URL_NAME", ""), "/contact/")
 
 
 # ---------------------------------------------------------------------------
@@ -257,30 +157,30 @@ def _website_id(request=None) -> str:
 # Organization / site graph
 # ---------------------------------------------------------------------------
 def build_organization_schema(request=None) -> dict[str, Any]:
-    """
-    Build a Schema.org Organization / LocalBusiness node from settings.
-
-    Set ``SEO_ORGANIZATION_TYPE`` to ``"LocalBusiness"``, ``"HardwareStore"``, etc. to
-    unlock richer results. Additional fields (address, geo, hours, sameAs) are only
-    emitted when their settings are non-empty.
-    """
+    """Build a Schema.org Organization / LocalBusiness node from settings."""
     origin = site_origin(request)
+    site_name = _setting("SEO_SITE_NAME", "My Site")
+    site_legal_name = _setting("SEO_SITE_LEGAL_NAME", site_name)
+    site_short_name = _setting("SEO_SITE_SHORT_NAME", "")
+    default_description = _setting("SEO_DEFAULT_DESCRIPTION", "")
+    logo_static = _setting("SEO_LOGO", "")
+    default_og_image_static = _setting("SEO_DEFAULT_OG_IMAGE", "")
+
     node: dict[str, Any] = {
         "@type": _setting("SEO_ORGANIZATION_TYPE", "Organization"),
         "@id": _business_id(request),
-        "name": SITE_LEGAL_NAME,
+        "name": site_legal_name,
         "url": f"{origin}/",
     }
-    if SITE_SHORT_NAME:
-        node["alternateName"] = SITE_SHORT_NAME
-    if DEFAULT_DESCRIPTION:
-        node["description"] = DEFAULT_DESCRIPTION
-    if LOGO_STATIC:
-        node["logo"] = {"@type": "ImageObject", "url": static_absolute_url(LOGO_STATIC, request)}
-    if DEFAULT_OG_IMAGE_STATIC:
-        node["image"] = [static_absolute_url(DEFAULT_OG_IMAGE_STATIC, request)]
+    if site_short_name:
+        node["alternateName"] = site_short_name
+    if default_description:
+        node["description"] = default_description
+    if logo_static:
+        node["logo"] = {"@type": "ImageObject", "url": static_absolute_url(logo_static, request)}
+    if default_og_image_static:
+        node["image"] = [static_absolute_url(default_og_image_static, request)]
 
-    # Scalar fields pulled from settings when present
     scalar_fields = {
         "email": "SEO_ORGANIZATION_EMAIL",
         "telephone": "SEO_ORGANIZATION_PHONE",
@@ -322,20 +222,25 @@ def build_organization_schema(request=None) -> dict[str, Any]:
 def build_site_graph(request=None) -> dict[str, Any]:
     """Global site-wide Schema.org graph: Organization/LocalBusiness + WebSite."""
     origin = site_origin(request)
+    site_name = _setting("SEO_SITE_NAME", "My Site")
+    site_short_name = _setting("SEO_SITE_SHORT_NAME", "")
+    site_locale = _setting("SEO_LOCALE", "en-US")
+    search_url_template = _setting("SEO_SEARCH_URL", "")
+
     website_node: dict[str, Any] = {
         "@type": "WebSite",
         "@id": _website_id(request),
-        "name": SITE_NAME,
+        "name": site_name,
         "url": f"{origin}/",
-        "inLanguage": SITE_LOCALE,
+        "inLanguage": site_locale,
         "publisher": {"@id": _business_id(request)},
     }
-    if SITE_SHORT_NAME:
-        website_node["alternateName"] = SITE_SHORT_NAME
-    if SEARCH_URL_TEMPLATE:
+    if site_short_name:
+        website_node["alternateName"] = site_short_name
+    if search_url_template:
         website_node["potentialAction"] = {
             "@type": "SearchAction",
-            "target": f"{origin}{SEARCH_URL_TEMPLATE}",
+            "target": f"{origin}{search_url_template}",
             "query-input": "required name=search_term_string",
         }
 
@@ -348,9 +253,6 @@ def build_site_graph(request=None) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Breadcrumbs
-# ---------------------------------------------------------------------------
 def build_breadcrumbs(items: Iterable[tuple[str, str]], request=None) -> dict[str, Any]:
     """Build a Schema.org BreadcrumbList from (name, path_or_url) pairs."""
     list_elements = []
@@ -371,151 +273,50 @@ def build_breadcrumbs(items: Iterable[tuple[str, str]], request=None) -> dict[st
     }
 
 
-# ---------------------------------------------------------------------------
-# Homepage
-# ---------------------------------------------------------------------------
 def build_homepage_schema(request=None) -> dict[str, Any]:
     """WebPage node for the homepage."""
     origin = site_origin(request)
+    site_name = _setting("SEO_SITE_NAME", "My Site")
+    default_og_title = _setting("SEO_DEFAULT_OG_TITLE", site_name)
+    default_description = _setting("SEO_DEFAULT_DESCRIPTION", "")
+    site_locale = _setting("SEO_LOCALE", "en-US")
+
     return {
         "@context": "https://schema.org",
         "@type": "WebPage",
         "@id": f"{origin}/#webpage",
         "url": f"{origin}/",
-        "name": DEFAULT_OG_TITLE or SITE_NAME,
-        "description": DEFAULT_DESCRIPTION,
-        "inLanguage": SITE_LOCALE,
+        "name": default_og_title or site_name,
+        "description": default_description,
+        "inLanguage": site_locale,
         "isPartOf": {"@id": _website_id(request)},
         "about": {"@id": _business_id(request)},
     }
 
 
-# ---------------------------------------------------------------------------
-# Product (reference implementation — adapt to your model shapes)
-# ---------------------------------------------------------------------------
-def build_product_schema(product_main, request=None) -> dict[str, Any]:
-    """
-    Build Product + BreadcrumbList JSON-LD for a product detail page.
-
-    Expected ``product_main`` attributes:
-        - ``.product`` -> the Product model
-        - ``.available`` -> bool
-        - ``.reference`` -> SKU / MPN string
-        - ``.get_absolute_url()``
-
-    Expected ``product`` attributes:
-        - ``.name``, ``.description`` (optional), ``.rich_description`` (optional)
-        - ``.image``, optionally ``.image_2``, ``.image_3``, ``.image_4``
-        - optional ``.brand`` (has ``.name`` and optional ``.image``)
-        - optional ``.subcategory`` -> ``.category``
-        - ``.available`` (bool)
-        - ``.get_absolute_url()``
-    """
-    product = product_main.product
-    page_url = absolute_url(product_main.get_absolute_url(), request)
-
-    images = []
-    for field_name in ("image", "image_2", "image_3", "image_4"):
-        raw_url = get_safe_image_url(getattr(product, field_name, None))
-        if raw_url:
-            images.append(absolute_url(raw_url, request))
-    if not images and LOGO_STATIC:
-        images.append(static_absolute_url(LOGO_STATIC, request))
-
-    description = clean_text(
-        getattr(product, "description", "") or getattr(product, "rich_description", ""),
-        max_length=300,
-    )
-    if not description:
-        description = f"{product.name} — {SITE_NAME}"
-
-    brand_node = None
-    brand = getattr(product, "brand", None)
-    if brand:
-        brand_logo = get_safe_image_url(getattr(brand, "image", None))
-        brand_node = {
-            "@type": "Brand",
-            "name": brand.name,
-            "logo": {"@type": "ImageObject", "url": absolute_url(brand_logo, request)}
-            if brand_logo
-            else None,
-        }
-
-    is_in_stock = bool(
-        getattr(product_main, "available", False) and getattr(product, "available", False)
-    )
-    subcategory = getattr(product, "subcategory", None)
-    category = getattr(subcategory, "category", None) if subcategory else None
-
-    product_node = {
-        "@type": "Product",
-        "@id": f"{page_url}#product",
-        "name": clean_text(product.name, max_length=150),
-        "description": description,
-        "sku": getattr(product_main, "reference", None),
-        "mpn": getattr(product_main, "reference", None),
-        "url": page_url,
-        "image": images,
-        "category": category.name if category else None,
-        "brand": brand_node,
-        "offers": {
-            "@type": "Offer",
-            "url": page_url,
-            "priceCurrency": _setting("SEO_ORGANIZATION_CURRENCY", "USD") or "USD",
-            "availability": "https://schema.org/InStock"
-            if is_in_stock
-            else "https://schema.org/OutOfStock",
-            "itemCondition": "https://schema.org/NewCondition",
-            "seller": {"@id": _business_id(request)},
-        },
-    }
-
-    crumbs: list[tuple[str, str]] = [(HOME_LABEL, _home_path())]
-    if category:
-        crumbs.append((category.name.title(), category.get_absolute_url()))
-    if subcategory:
-        crumbs.append((subcategory.name.title(), subcategory.get_absolute_url()))
-    crumbs.append((product.name.title(), product_main.get_absolute_url()))
-
-    return {
-        "@context": "https://schema.org",
-        "@graph": [
-            product_node,
-            build_breadcrumbs(crumbs, request),
-        ],
-    }
-
-
-# ---------------------------------------------------------------------------
-# Collection (list) page — fully generic
-# ---------------------------------------------------------------------------
 def build_collection_schema(
     name: str,
     description: str,
     url: str,
-    products: Iterable[Any],
+    items: Iterable[Any],
     breadcrumbs: Iterable[tuple[str, str]],
     *,
     request=None,
     image_url: str | None = None,
     about: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """
-    Build a CollectionPage + compliant ItemList + BreadcrumbList.
-
-    Each product must expose ``.name``, ``.get_absolute_url()``, and optionally ``.image``.
-    Uses summary ListItems (position, name, url, image) rather than invalid Product nodes.
-    """
+    """Build a generic CollectionPage + ItemList + BreadcrumbList."""
     page_url = absolute_url(url, request)
+    site_locale = _setting("SEO_LOCALE", "en-US")
     list_items = []
-    for idx, product in enumerate(products, start=1):
-        img_raw = get_safe_image_url(getattr(product, "image", None))
+    for idx, item in enumerate(items, start=1):
+        img_raw = get_safe_image_url(getattr(item, "image", None))
         list_items.append(
             {
                 "@type": "ListItem",
                 "position": idx,
-                "name": clean_text(product.name, max_length=120),
-                "url": absolute_url(product.get_absolute_url(), request),
+                "name": clean_text(item.name, max_length=120),
+                "url": absolute_url(item.get_absolute_url(), request),
                 "image": absolute_url(img_raw, request) if img_raw else None,
             }
         )
@@ -526,7 +327,7 @@ def build_collection_schema(
         "url": page_url,
         "name": clean_text(name, max_length=150),
         "description": clean_text(description, max_length=250),
-        "inLanguage": SITE_LOCALE,
+        "inLanguage": site_locale,
         "isPartOf": {"@id": _website_id(request)},
         "image": [absolute_url(image_url, request)] if image_url else None,
         "about": about,
@@ -549,137 +350,6 @@ def build_collection_schema(
     }
 
 
-# ---------------------------------------------------------------------------
-# Blog (reference implementations — adapt to your models/URL names)
-# ---------------------------------------------------------------------------
-def build_blog_post_schema(
-    post, request=None, *, include_graph: bool = True
-) -> dict[str, Any]:
-    """
-    Build BlogPosting (+ optional BreadcrumbList).
-
-    Expected ``post`` attributes: ``.name``, ``.excerpt`` (optional), ``.content`` (optional),
-    ``.author`` (str, optional), ``.thumbnail`` (image field, optional),
-    ``.created_at`` / ``.updated_at`` (optional datetimes), ``.get_absolute_url()``.
-    """
-    post_url = absolute_url(post.get_absolute_url(), request)
-    thumb_raw = get_safe_image_url(getattr(post, "thumbnail", None))
-    author_name = (getattr(post, "author", "") or "").strip()
-
-    article_node: dict[str, Any] = {
-        "@type": "BlogPosting",
-        "@id": f"{post_url}#article",
-        "headline": clean_text(post.name, max_length=110),
-        "description": clean_text(
-            getattr(post, "excerpt", "") or getattr(post, "content", ""), max_length=200
-        ),
-        "url": post_url,
-        "inLanguage": SITE_LOCALE,
-        "image": {"@type": "ImageObject", "url": absolute_url(thumb_raw, request)}
-        if thumb_raw
-        else None,
-        "author": {"@type": "Person", "name": author_name}
-        if author_name
-        else {"@id": _business_id(request)},
-        "publisher": {"@id": _business_id(request)},
-        "datePublished": post.created_at.isoformat()
-        if getattr(post, "created_at", None)
-        else None,
-        "dateModified": post.updated_at.isoformat()
-        if getattr(post, "updated_at", None)
-        else None,
-        "mainEntityOfPage": {"@type": "WebPage", "@id": post_url},
-    }
-
-    if not include_graph:
-        return clean_schema(article_node)
-
-    crumbs = [
-        (HOME_LABEL, _home_path()),
-        (BLOG_LABEL, _blog_path()),
-        (post.name, post.get_absolute_url()),
-    ]
-    return {
-        "@context": "https://schema.org",
-        "@graph": [
-            article_node,
-            build_breadcrumbs(crumbs, request),
-        ],
-    }
-
-
-def build_blog_list_schema(posts: Iterable[Any], request=None) -> dict[str, Any]:
-    """Build a Schema.org Blog (using blogPost) + BreadcrumbList."""
-    blog_url = absolute_url(_blog_path(), request)
-    blog_node = {
-        "@type": "Blog",
-        "@id": f"{blog_url}#blog",
-        "name": f"{BLOG_LABEL} — {SITE_SHORT_NAME or SITE_NAME}",
-        "url": blog_url,
-        "inLanguage": SITE_LOCALE,
-        "publisher": {"@id": _business_id(request)},
-        "blogPost": [
-            build_blog_post_schema(post, request, include_graph=False) for post in posts
-        ],
-    }
-    crumbs = [
-        (HOME_LABEL, _home_path()),
-        (BLOG_LABEL, _blog_path()),
-    ]
-    return {
-        "@context": "https://schema.org",
-        "@graph": [
-            blog_node,
-            build_breadcrumbs(crumbs, request),
-        ],
-    }
-
-
-# ---------------------------------------------------------------------------
-# Contact + FAQ (reference implementation)
-# ---------------------------------------------------------------------------
-def build_contact_faq_schema(
-    faqs: Iterable[tuple[str, str]], request=None
-) -> dict[str, Any]:
-    """Build ContactPage + FAQPage + BreadcrumbList."""
-    contact_url = absolute_url(_contact_path(), request)
-    contact_node = {
-        "@type": "ContactPage",
-        "@id": f"{contact_url}#page",
-        "url": contact_url,
-        "name": f"Contact — {SITE_NAME}",
-        "inLanguage": SITE_LOCALE,
-        "isPartOf": {"@id": _website_id(request)},
-        "about": {"@id": _business_id(request)},
-    }
-    faq_node = {
-        "@type": "FAQPage",
-        "mainEntity": [
-            {
-                "@type": "Question",
-                "name": question,
-                "acceptedAnswer": {"@type": "Answer", "text": answer},
-            }
-            for question, answer in faqs
-        ],
-    }
-    crumbs = [
-        (HOME_LABEL, _home_path()),
-        ("Contact", _contact_path()),
-    ]
-    return {
-        "@context": "https://schema.org",
-        "@graph": [
-            contact_node,
-            faq_node,
-            build_breadcrumbs(crumbs, request),
-        ],
-    }
-
-
-# ---------------------------------------------------------------------------
-# SEO context (consumed by templates)
-# ---------------------------------------------------------------------------
 def build_seo_context(
     request=None,
     *,
@@ -694,12 +364,17 @@ def build_seo_context(
     extra_og: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Return a normalized ``seo`` dict consumed by your base template."""
-    clean_desc = clean_text(description, max_length=160) if description else DEFAULT_DESCRIPTION
+    site_name = _setting("SEO_SITE_NAME", "My Site")
+    default_description = _setting("SEO_DEFAULT_DESCRIPTION", "")
+    default_og_title = _setting("SEO_DEFAULT_OG_TITLE", site_name)
+    default_og_image_static = _setting("SEO_DEFAULT_OG_IMAGE", "")
+
+    clean_desc = clean_text(description, max_length=160) if description else default_description
     clean_og_desc = clean_text(og_description, max_length=160) if og_description else clean_desc
     resolved_image = (
         absolute_url(og_image, request)
         if og_image
-        else (static_absolute_url(DEFAULT_OG_IMAGE_STATIC, request) if DEFAULT_OG_IMAGE_STATIC else "")
+        else (static_absolute_url(default_og_image_static, request) if default_og_image_static else "")
     )
     resolved_canonical = canonical_url or (
         build_canonical_url(request) if request is not None else ""
@@ -707,7 +382,7 @@ def build_seo_context(
 
     return {
         "description": clean_desc,
-        "og_title": clean_text(og_title, max_length=120) if og_title else DEFAULT_OG_TITLE,
+        "og_title": clean_text(og_title, max_length=120) if og_title else default_og_title,
         "og_description": clean_og_desc,
         "og_image": resolved_image,
         "og_type": og_type,

@@ -7,7 +7,6 @@ from functools import wraps
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
 from django.http import (
     Http404,
     HttpRequest,
@@ -51,24 +50,6 @@ def ajax_required(header_name="X-Requested-With", header_value="XMLHttpRequest")
         return _wrapped_view
 
     return decorator
-
-
-def atomic_transaction(func=None):
-    """
-    Decorator ensuring all database operations inside the function succeed or roll back together.
-    Works both with and without parentheses.
-    """
-    def _decorator(f):
-        @wraps(f)
-        def _wrapped(*args, **kwargs):
-            with transaction.atomic():
-                return f(*args, **kwargs)
-
-        return _wrapped
-
-    if func is None:
-        return _decorator
-    return _decorator(func)
 
 
 def retry_on_exception(times: int = 3, exceptions=(Exception,), delay_seconds: float = 0.5):

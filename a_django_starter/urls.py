@@ -43,7 +43,6 @@ handler403 = 'accounts.views.custom_403'
 handler404 = 'accounts.views.custom_404'
 handler500 = 'accounts.views.custom_500'
 
-# Static & media for dev
+# Media serving in dev (static files are served automatically by django.contrib.staticfiles)
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

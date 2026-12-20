@@ -1,14 +1,39 @@
 import sys
-from django.core.management.base import BaseCommand
+
+from django.apps import apps
 from django.core.management import call_command
+from django.core.management.base import BaseCommand
+
+DEFAULT_EXCLUDES = [
+    "contenttypes",
+    "sessions",
+    "auth.Permission",
+    "admin.LogEntry",
+    "token_blacklist.OutstandingToken",
+    "token_blacklist.BlacklistedToken",
+]
+
+
+def get_active_excludes(candidates=DEFAULT_EXCLUDES) -> list[str]:
+    """Keep only excludes whose app label is installed in the current project."""
+    active = []
+    for entry in candidates:
+        app_label = entry.split(".", 1)[0]
+        try:
+            apps.get_app_config(app_label)
+        except LookupError:
+            continue
+        active.append(entry)
+    return active
 
 
 class Command(BaseCommand):
-    help = "Dump data excluding system models, with UTF-8 support for French characters."
-    # python -Xutf8 manage.py dump_clean -o fixtures/data.json
+    help = "Dump data excluding system models, with UTF-8 support for non-ASCII characters."
+
     def add_arguments(self, parser):
         parser.add_argument(
-            "-o", "--output",
+            "-o",
+            "--output",
             dest="output",
             help="Output file path. If omitted, dumps to stdout.",
         )
@@ -17,28 +42,14 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        excludes = [
-            "contenttypes",
-            "sessions.session",
-            "sessions",
-            "auth.Permission",
-            "admin.LogEntry",
-            "token_blacklist.OutstandingToken",
-            "token_blacklist.BlacklistedToken",
-        ]
-
-        # Build the dumpdata command arguments
         dump_args = ["--indent", str(options["indent"])]
 
-        for exclude in excludes:
+        for exclude in get_active_excludes():
             dump_args.extend(["--exclude", exclude])
 
         if options["output"]:
             dump_args.extend(["-o", options["output"]])
 
-        # Force UTF-8 output on Windows
-        # The -Xutf8 flag must be passed to the Python interpreter, not here.
-        # So we rely on the shell invocation.
         try:
             call_command("dumpdata", *dump_args)
             if options["output"]:

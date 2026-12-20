@@ -1,6 +1,6 @@
 {% load static i18n %}
 
-
+<div class="image-widget-root" id="{{ widget.attrs.id }}-root">
 {% if image_url %}
 <div class="image-preview-container mb-3">
     <label class="form-label">{% translate 'Current Image:' %}</label>
@@ -31,6 +31,7 @@
         </div>
     </div>
     <div class="invalid-feedback" id="{{ widget.attrs.id }}-feedback"></div>
+</div>
 </div>
 
 <style>
@@ -127,20 +128,19 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const root = document.getElementById('{{ widget.attrs.id }}-root');
+    if (!root) return;
     const dropZone = document.getElementById('{{ widget.attrs.id }}-dropzone');
     const fileInput = document.getElementById('{{ widget.attrs.id }}');
     const feedback = document.getElementById('{{ widget.attrs.id }}-feedback');
-    const previewContainer = document.querySelector('.image-preview-container');
-    const previewWrapper = document.querySelector('.image-preview-wrapper');
-    const previewImage = document.querySelector('.image-preview');
-    
-    // Prevent default drag behaviors
+    let previewContainer = root.querySelector('.image-preview-container');
+    let previewWrapper = root.querySelector('.image-preview-wrapper');
+    let previewImage = root.querySelector('.image-preview');
+
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
         dropZone.addEventListener(eventName, preventDefaults, false);
-        document.body.addEventListener(eventName, preventDefaults, false);
     });
 
-    // Highlight drop zone
     ['dragenter', 'dragover'].forEach(eventName => {
         dropZone.addEventListener(eventName, highlight, false);
     });
@@ -149,13 +149,9 @@ document.addEventListener('DOMContentLoaded', function() {
         dropZone.addEventListener(eventName, unhighlight, false);
     });
 
-    // Handle drop
     dropZone.addEventListener('drop', handleDrop, false);
-    
-    // Handle click
     dropZone.addEventListener('click', () => fileInput.click());
 
-    // Handle file selection
     fileInput.addEventListener('change', function() {
         if (this.files.length) {
             handleFiles(this.files);
@@ -176,9 +172,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function handleDrop(e) {
-        const dt = e.dataTransfer;
-        const files = dt.files;
-        
+        const files = e.dataTransfer.files;
         if (files.length) {
             handleFiles(files);
         }
@@ -186,60 +180,53 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function handleFiles(files) {
         const file = files[0];
-        
-        // Validate file type
+
         if (!file.type.match('image.*')) {
             showError('Please upload an image file (JPEG, PNG, etc.)');
             return;
         }
-        
-        // Validate file size (optional)
-        if (file.size > 5 * 1024 * 1024) { // 5MB
+
+        if (file.size > 5 * 1024 * 1024) {
             showError('Image size should be less than 5MB');
             return;
         }
-        
-        // Clear any previous errors
+
         clearError();
-        
-        // Show loading state
         showLoading();
-        
-        // Create preview
+
         const reader = new FileReader();
-        
         reader.onload = function(e) {
-            // Update preview
             if (!previewContainer) {
-                // Create preview container if it doesn't exist
-                const newPreview = `
-                    <div class="image-preview-container mb-3">
-                        <label class="form-label">Preview:</label>
-                        <div class="image-preview-wrapper">
-                            <img src="${e.target.result}" alt="Preview" class="image-preview img-thumbnail">
-                        </div>
-                    </div>
-                `;
-                dropZone.insertAdjacentHTML('beforebegin', newPreview);
-            } else {
-                // Update existing preview
-                previewImage.src = e.target.result;
+                previewContainer = document.createElement('div');
+                previewContainer.className = 'image-preview-container mb-3';
+
+                const label = document.createElement('label');
+                label.className = 'form-label';
+                label.textContent = 'Preview:';
+
+                previewWrapper = document.createElement('div');
+                previewWrapper.className = 'image-preview-wrapper';
+
+                previewImage = document.createElement('img');
+                previewImage.alt = 'Preview';
+                previewImage.className = 'image-preview img-thumbnail';
+
+                previewWrapper.appendChild(previewImage);
+                previewContainer.append(label, previewWrapper);
+                dropZone.parentNode.insertBefore(previewContainer, dropZone);
             }
-            
-            // Hide empty state styling
+
+            previewImage.src = e.target.result;
             dropZone.classList.remove('drop-zone-empty');
-            
-            // Hide loading
             hideLoading();
         };
-        
+
         reader.readAsDataURL(file);
-        
-        // Update file input
         fileInput.files = files;
     }
 
     function showLoading() {
+        if (!previewWrapper) return;
         const loadingDiv = document.createElement('div');
         loadingDiv.className = 'image-preview-loading';
         loadingDiv.innerHTML = '<div class="spinner-border text-primary" role="status"></div>';
@@ -247,6 +234,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function hideLoading() {
+        if (!previewWrapper) return;
         const loadingDiv = previewWrapper.querySelector('.image-preview-loading');
         if (loadingDiv) {
             loadingDiv.remove();

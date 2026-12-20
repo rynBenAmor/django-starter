@@ -5,8 +5,9 @@ from django.core.management import call_command
 
 
 class Command(BaseCommand):
+    help = "Run makemigrations, migrate, and runserver in sequence."
+
     def handle(self, *args, **options):
-        call_command('makemigrations')
-        call_command('migrate')
-        call_command('runserver')
-        return super().handle(*args, **options)
+        call_command("makemigrations")
+        call_command("migrate")
+        call_command("runserver")

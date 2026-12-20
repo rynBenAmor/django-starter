@@ -33,10 +33,15 @@ class KeyValueWidget(forms.Widget):
         return json.dumps(dict(zip(keys, values)))
 
     def format_value(self, value):
-        if value is None:
+        if not value:
             return []
         if isinstance(value, str):
-            value = json.loads(value)
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                return []
+        if not isinstance(value, dict):
+            return []
         return value.items()
 
 

@@ -131,113 +131,101 @@
 
 <script>
   (function () {
+    function initContainer(container) {
+      if (!container || container.dataset.kvInitialized === 'true') return;
+      container.dataset.kvInitialized = 'true';
 
-    function initKeyValueWidgets() {
-        document.querySelectorAll('.key-value-widget').forEach(function (container) {
+      const table = container.querySelector('.key-value-table');
+      const tbody = table.querySelector('tbody');
+      const addButton = container.querySelector('.add-row-btn');
 
-            const table = container.querySelector('.key-value-table');
-            const tbody = table.querySelector('tbody');
-            const addButton = container.querySelector('.add-row-btn');
-
-            function addRow(key = '', value = '') {
-                const lastRow = tbody.lastElementChild;
-                if (lastRow) {
-                    const lastKey = lastRow.querySelector('.key-input').value.trim();
-                    const lastValue = lastRow.querySelector('.value-input').value.trim();
-                    if (!lastKey && !lastValue) {
-                        lastRow.querySelector('.key-input').focus();
-                        return;
-                    }
-                }
-
-                // ! important : django widget view expects keys = data.getlist(f'{name}_key') and values = data.getlist(f'{name}_value')
-                //container.id == id_main-${index}-specifications-container, we must clean it first to match the {{widget.name}}
-
-                const keyName = `${container.id}_key`.replace('-container', '').replace('id_', '').trim()
-
-                const valueName = `${container.id}_value`.replace('-container', '').replace('id_', '').trim()
-
-                const row = document.createElement('tr');
-                row.innerHTML = `
-            <td>
-              <input type="text" 
-                    name="${keyName}" 
-                    value="${key}" 
-                    placeholder="Key" 
-                    class="key-input">
-            </td>
-            <td>
-              <input type="text" 
-                    name="${valueName}" 
-                    value="${value}" 
-                    placeholder="Value" 
-                    class="value-input">
-            </td>
-            <td>
-              <button type="button" class="remove-row-btn">
-                <i class="fa fa-times"></i>
-              </button>
-            </td>
-          `;
-
-                tbody.appendChild(row);
-                row.querySelector('.key-input').focus();
-            }
-
-            function removeRow(row) {
-                row.remove();
-            }
-
-            table.addEventListener('click', function (e) {
-                if (e.target.closest('.remove-row-btn')) {
-                    removeRow(e.target.closest('tr'));
-                }
-            });
-
-            addButton.addEventListener('click', function () {
-                addRow();
-            });
-
-            if (tbody.querySelectorAll('tr').length === 0) {
-                addRow();
-            }
-        });
-    }
-
-    
-    document.addEventListener('DOMContentLoaded',
-        /*
-        * // ? ISSUE: For client-side-rendered widgets (e.g. added via "Add another" in Django admin),
-        * // the inputs do NOT include {{ widget.name }} because that only exists server-side.
-        
-        * // * GOOD NEWS: The admin panel *does* assign a unique {{ widget.attrs.id }} to each new inline,
-        * // and we can reliably use that in our JavaScript to reconstruct the expected input names.
-
-        * // ? PROBLEM: We have no reliable hook into the exact moment when Django injects these new inlines.
-        * // Their lifecycle is async and undocumented — sometimes they appear after DOMContentLoaded,
-        * // sometimes not at all if JS hasn’t kicked in yet.
-
-        * // * SOLUTION: Use polling (setInterval) to repeatedly scan and initialize widgets as they appear.
-        * // Yes, it's inefficient, but it **HECKIN' WORKS**, and that’s all that matters for now.
-
-        * // TODO (future): Replace with a MutationObserver or a Django-specific hook for better performance.
-
-        */
-
-        
-        container = document.querySelector('.key-value-widget')); // make sure i'm not polling nothing
-
-        if (container) {
-           
-            let loopCounter = 0;
-            setInterval(() => {
-                console.log("KV widget initiation loop counter n°", loopCounter)
-                initKeyValueWidgets();
-                loopCounter++;
-            }, 1000);
-
+      function addRow(key = '', value = '') {
+        const lastRow = tbody.lastElementChild;
+        if (lastRow) {
+          const lastKey = lastRow.querySelector('.key-input').value.trim();
+          const lastValue = lastRow.querySelector('.value-input').value.trim();
+          if (!lastKey && !lastValue) {
+            lastRow.querySelector('.key-input').focus();
+            return;
+          }
         }
 
+        const baseName = container.id.replace(/-container$/, '').replace(/^id_/, '').trim();
+        const row = document.createElement('tr');
 
-})();
+        const keyTd = document.createElement('td');
+        const keyInput = document.createElement('input');
+        keyInput.type = 'text';
+        keyInput.name = `${baseName}_key`;
+        keyInput.value = key;
+        keyInput.placeholder = 'Key';
+        keyInput.className = 'key-input';
+        keyTd.appendChild(keyInput);
+
+        const valTd = document.createElement('td');
+        const valInput = document.createElement('input');
+        valInput.type = 'text';
+        valInput.name = `${baseName}_value`;
+        valInput.value = value;
+        valInput.placeholder = 'Value';
+        valInput.className = 'value-input';
+        valTd.appendChild(valInput);
+
+        const actTd = document.createElement('td');
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.title = 'remove';
+        rmBtn.className = 'remove-row-btn';
+        rmBtn.innerHTML = '<i class="fa fa-times"></i>';
+        actTd.appendChild(rmBtn);
+
+        row.append(keyTd, valTd, actTd);
+        tbody.appendChild(row);
+        keyInput.focus();
+      }
+
+      table.addEventListener('click', function (e) {
+        const btn = e.target.closest('.remove-row-btn');
+        if (btn) {
+          btn.closest('tr')?.remove();
+        }
+      });
+
+      addButton.addEventListener('click', function () {
+        addRow();
+      });
+
+      if (tbody.querySelectorAll('tr').length === 0) {
+        addRow();
+      }
+    }
+
+    function initAll() {
+      document.querySelectorAll('.key-value-widget').forEach(initContainer);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initAll);
+    } else {
+      initAll();
+    }
+
+    if (!window.__kvWidgetObserver) {
+      window.__kvWidgetObserver = new MutationObserver(function (mutations) {
+        for (const mutation of mutations) {
+          for (const node of mutation.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches && node.matches('.key-value-widget')) {
+              initContainer(node);
+            } else if (node.querySelectorAll) {
+              node.querySelectorAll('.key-value-widget').forEach(initContainer);
+            }
+          }
+        }
+      });
+      if (document.body) {
+        window.__kvWidgetObserver.observe(document.body, { childList: true, subtree: true });
+      }
+    }
+  })();
 </script>

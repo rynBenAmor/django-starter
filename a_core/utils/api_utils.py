@@ -1,101 +1,52 @@
-
 import ipaddress
-import uuid
-from django.core.cache import cache
-from django.utils.http import url_has_allowed_host_and_scheme
-from django.shortcuts import redirect
+
 from django.conf import settings
 from django.http import HttpRequest
-
-# * ==========================================================
-# * URLS and api
-# * ==========================================================
+from django.shortcuts import redirect
+from django.utils.http import url_has_allowed_host_and_scheme
 
 
-def request_rate_limit(
-    request, key: str, limit: int = 5, time_window: int = 60
-    ) -> bool:
+def safe_redirect(request: HttpRequest, url: str | None, fallback_url: str = "/"):
     """
-    Limits the number of requests per user or session for a given key within a time window.
-
-    Args:
-        request: Django request object.
-        key (str): Identifier for the type of action (e.g., "login").
-        limit (int): Number of allowed requests.
-        window (int): Time window in seconds.
-
-    Returns:
-        bool: True if allowed, False if rate-limited.
-    """
-    if request.user.is_authenticated:
-        identifier = str(request.user.pk)
-    else:
-        # Ensure session exists (creates one if using cookie-based sessions)
-        session_key = request.session.session_key
-        if not session_key:
-            try:
-                request.session.save()
-            except Exception:
-                # Fallback to a per-process identifier if sessions cannot be created
-                session_key = None
-        identifier = session_key or uuid.uuid4().hex
-
-    cache_key = f"rate_limit:{key}:{identifier}"
-    count = cache.get(cache_key, 0)
-
-    if count >= limit:
-        return False
-
-    if count == 0:
-        # First request: set with expiration
-        cache.set(cache_key, 1, timeout=time_window)
-    else:
-        # Increment without resetting TTL
-        cache.incr(cache_key)
-
-    return True
-
-
-
-
-def safe_redirect(request, url, fallback_url="/"):
-    """
-    Redirects to a URL only if it's considered safe, otherwise falls back.
-
-    - Uses settings.ALLOWED_HOSTS for global safety.
-    - Accepts both relative URLs and absolute URLs to allowed hosts.
-    - Prevents open redirect vulnerabilities.
+    Redirect to ``url`` only if it is safe for the current request host/scheme,
+    otherwise redirect to ``fallback_url``.
     """
     if url and url_has_allowed_host_and_scheme(
         url=url,
-        allowed_hosts=settings.ALLOWED_HOSTS or None,  # None falls back to settings
+        allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
         return redirect(url)
     return redirect(fallback_url)
 
 
-
 def get_request_ip(request: HttpRequest) -> str:
     """
-    Return the real client IP address, even behind a reverse proxy.
+    Return the client IP address safely.
+
+    Proxy headers (``X-Real-IP``, ``X-Forwarded-For``) are only trusted when the
+    immediate peer (``REMOTE_ADDR``) is listed in ``settings.TRUSTED_PROXIES``.
+    When reading ``X-Forwarded-For``, hops are scanned right-to-left to return
+    the rightmost untrusted IP, preventing client header spoofing.
     """
-    # Common headers set by proxies (order matters)
-    headers_to_check = [
-        'HTTP_X_FORWARDED_FOR',  # can be a list: client, proxy1, proxy2
-        'HTTP_X_REAL_IP',        # often set by Nginx
-        'REMOTE_ADDR',           # direct connection fallback
-    ]
+    remote_addr = (request.META.get("REMOTE_ADDR") or "").strip()
+    trusted = set(getattr(settings, "TRUSTED_PROXIES", ["127.0.0.1", "::1"]))
 
-    for header in headers_to_check:
-        ip = request.META.get(header)
-        if ip:
-            # If X-Forwarded-For has multiple IPs, take the first (the client)
-            if header == 'HTTP_X_FORWARDED_FOR':
-                ip = ip.split(',')[0].strip()
-            return ip
+    if remote_addr in trusted:
+        real_ip = (request.META.get("HTTP_X_REAL_IP") or "").strip()
+        if real_ip:
+            return real_ip
 
-    return ''
+        xff = request.META.get("HTTP_X_FORWARDED_FOR") or ""
+        if xff:
+            hops = [part.strip() for part in xff.split(",") if part.strip()]
+            for hop in reversed(hops):
+                if hop not in trusted:
+                    return hop
+            if hops:
+                return hops[0]
+
+    return remote_addr
 
 
 def is_ipv4_address(ip: str) -> bool:

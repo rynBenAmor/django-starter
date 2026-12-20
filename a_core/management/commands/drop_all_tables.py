@@ -40,9 +40,23 @@ class Command(BaseCommand):
             action="store_true",
             help="Skip the confirmation prompt.",
         )
+        parser.add_argument(
+            "--force-production",
+            action="store_true",
+            help="Explicitly allow dropping tables when DEBUG=False.",
+        )
 
     def handle(self, *args, **options):
+        if not settings.DEBUG and not options["force_production"]:
+            raise CommandError(
+                "Refusing to drop all tables when DEBUG=False. Pass --force-production to override."
+            )
+
         db = settings.DATABASES["default"]
+        if "postgresql" not in db.get("ENGINE", ""):
+            raise CommandError(
+                f"drop_all_tables requires a PostgreSQL database (current engine: {db.get('ENGINE')})."
+            )
 
         # ─── Confirmation prompt ─────────────────────────────────
         if not options["yes"]:
@@ -81,10 +95,10 @@ class Command(BaseCommand):
     # ────────────────────────────────────────────────────────────
     def _run_backup(self, db, backup_dir):
         """Run pg_dump and return the backup file path."""
-        Path(backup_dir).mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"backup_{db['NAME']}_{timestamp}.dump"
         backup_path = Path(backup_dir) / "psql" / filename
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
 
         cmd = [
             "pg_dump",
