@@ -11,7 +11,7 @@
 
           {% if request.user.is_authenticated %}
             <h5 class="card-title">
-              {% translate 'Welcome back' %}, {{ request.user.username }}! <i class="fa-solid fa-earth-americas text-primary"></i>
+              {% translate 'Welcome back' %}, {{ request.user.email }}! <i class="fa-solid fa-earth-americas text-primary"></i>
             </h5>
             <form method="post" action="{% url 'accounts:logout' %}" class="mt-3">
               {% csrf_token %}

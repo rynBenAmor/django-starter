@@ -24,6 +24,7 @@ from django.views.generic.base import TemplateView
 urlpatterns = [
     path(settings.DJANGO_CUSTOM_ADMIN_URL, admin.site.urls),
     path('accounts/', include('accounts.urls', namespace='accounts')),
+    path('i18n/', include('django.conf.urls.i18n')),
 
     path('robots.txt', TemplateView.as_view(template_name="robots.txt", content_type="text/plain")),#can use NGINX instead
 
@@ -41,7 +42,6 @@ handler400 = 'accounts.views.custom_400'
 handler403 = 'accounts.views.custom_403'
 handler404 = 'accounts.views.custom_404'
 handler500 = 'accounts.views.custom_500'
-handler429 = 'accounts.views.custom_403'
 
 # Static & media for dev
 if settings.DEBUG:

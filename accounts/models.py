@@ -6,37 +6,24 @@ from .managers import CustomUserManager
 
 
 class User(AbstractUser):
+    username = None
     email = models.EmailField(_("email address"), unique=True, blank=False)
 
-    is_email_verified = models.BooleanField(default=False)#on first signup
-
-    #optional 2fa
-    enabled_2fa = models.BooleanField(default=False)#can enable this through profile lets say
-    is_2fa_authenticated = models.BooleanField(default=False)
+    is_email_verified = models.BooleanField(_("email verified"), default=False)
+    enabled_2fa = models.BooleanField(_("2FA enabled"), default=False)
 
     REQUIRED_FIELDS = []
-    USERNAME_FIELD = 'email' #for authentication
+    USERNAME_FIELD = "email"
 
-    objects = CustomUserManager()  # Use the custom manager to skip username field in createsuperuser
+    objects = CustomUserManager()
 
     def __str__(self):
         return self.email
 
-
     def save(self, *args, **kwargs):
-        self.email = self.email.lower().strip() #normalize email
+        self.email = self.email.lower().strip()
         super().save(*args, **kwargs)
-    
-    @property
-    def check_2fa_condition(self):
-        if not self.enabled_2fa:
-            return True  # No 2FA? You're good
 
-        elif self.enabled_2fa and self.is_2fa_authenticated:
-            return True  # 2FA enabled and already passed? You're good
-
-        return False  # 2FA enabled but not passed? Block
-    
     @property
     def check_if_email_verified(self):
         return self.is_email_verified or self.is_staff

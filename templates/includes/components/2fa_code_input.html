@@ -2,11 +2,11 @@
     {% csrf_token %}
 
     <div class="mb-4 text-center shadow-lg p-3 rounded-3">
-        <label for="id_2fa_code" class="form-label h5">Enter the 4-digit code</label>
+        <label for="id_2fa_code" class="form-label h5">Enter the 6-digit code</label>
         <p class="text-muted mb-3 small">Sent to your email — valid for 15 minutes</p>
 
         <div class="d-flex justify-content-center gap-2">
-            {% for i in "1234" %}
+            {% for i in "123456" %}
             <input type="text" class="form-control text-center fs-4 fw-bold shadow-sm code-input" style="width: 3rem;"
                 maxlength="1" pattern="\d" inputmode="numeric" required>
             {% endfor %}

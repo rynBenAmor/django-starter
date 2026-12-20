@@ -3,14 +3,14 @@
 
 
 {% block title %}
-    {% translate 'profile' %} - {{user.username}}
+    {% translate 'profile' %} - {{ user.email }}
 {% endblock title %}
 
 
 {% block content %}
 
     <div class="container">
-        <h1>profile of : {{user.username}}</h1>
+        <h1>profile of : {{ user.email }}</h1>
 
         {% with state=user.enabled_2fa %}        
         

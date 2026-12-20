@@ -14,8 +14,7 @@ logger = logging.getLogger(__name__)
 
 class Enforce2FAMiddleware:
     """
-    ? optional:
-    check in every request is regular users are email verified through a custom property method
+    Ensures authenticated users with 2FA enabled have completed 2FA in their current session.
     """
     def __init__(self, get_response):
         self.get_response = get_response
@@ -23,11 +22,14 @@ class Enforce2FAMiddleware:
     def __call__(self, request):
         user = request.user
 
-        if user.is_authenticated:
-            if not user.check_2fa_condition:
-                    logout(request)
-                    messages.error(request, _("You must verify with 2FA to continue. Please check your email for a verification code"))
-                    return redirect('accounts:login')
+        if user.is_authenticated and user.enabled_2fa:
+            if not request.session.get("2fa_verified", False):
+                logout(request)
+                messages.error(
+                    request,
+                    _("You must verify with 2FA to continue. Please check your email for a verification code"),
+                )
+                return redirect("accounts:login")
 
         return self.get_response(request)
 

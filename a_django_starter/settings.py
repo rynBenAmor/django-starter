@@ -44,10 +44,12 @@ ALLOWED_HOSTS = DJANGO_ALLOWED_HOSTS
 
 INTERNAL_IPS = ["127.0.0.1"]
 
-#this sends a critical email on production
+# This sends critical error emails in production
 if DJANGO_IS_PRODUCTION:
     ADMINS = [
-        ("Administration", email.strip()) for email in config("DJANGO_ADMIN_EMAILS", cast=str).split(",") if email.strip()
+        email.strip()
+        for email in config("DJANGO_ADMIN_EMAILS", cast=str).split(",")
+        if email.strip()
     ]
 
 
@@ -60,21 +62,26 @@ SESSION_COOKIE_SECURE = DJANGO_IS_PRODUCTION # Ensure session cookies are only s
 SESSION_COOKIE_HTTPONLY = True
 
 CSRF_COOKIE_SECURE = DJANGO_IS_PRODUCTION #Ensure CSRF cookies are only sent over HTTPS
-CSRF_TRUSTED_ORIGINS = [    
+CSRF_TRUSTED_ORIGINS = [
+    f"https://*{host}" if host.startswith(".") else f"https://{host}"
+    for host in DJANGO_ALLOWED_HOSTS
+    if host != "*"
+]
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS += [
         "http://localhost:8000",
-        "http://127.0.0.1:8000",  
-    ] + [f"https://{host}" for host in DJANGO_ALLOWED_HOSTS]
+        "http://127.0.0.1:8000",
+    ]
 CSRF_COOKIE_HTTPONLY = True
 CSRF_FAILURE_VIEW = "accounts.views.csrf_failure"#to override django's 403_csrf.html in django.views.csrf.csrf_failure
 
 X_FRAME_OPTIONS = 'DENY'  # or SAMEORIGIN
 
-SECURE_HSTS_SECONDS = 31536000  # 1 year (adjust as needed)
-SECURE_HSTS_INCLUDE_SUBDOMAINS = True  # Apply to all subdomains
-SECURE_HSTS_PRELOAD = True  # Preload into browsers
+if DJANGO_IS_PRODUCTION:
+    SECURE_HSTS_SECONDS = 31536000  # 1 year (adjust as needed)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True  # Apply to all subdomains
+    SECURE_HSTS_PRELOAD = True  # Preload into browsers
 
-#csp policy
-SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin" # cuz 'strict-origin' breaks HTTP_REFERER
 
@@ -92,8 +99,10 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     
     #3rd party apps
+    'django_ratelimit',
    
     #local apps
+    'a_core',
     'accounts',
     'home',#can delete
 ]
@@ -101,6 +110,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.locale.LocaleMiddleware',  # must be after SessionMiddleware and before CommonMiddleware
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -110,14 +120,10 @@ MIDDLEWARE = [
     #3rd party
     "htmlmin.middleware.HtmlMinifyMiddleware",
     "htmlmin.middleware.MarkRequestMiddleware",
-    'django.middleware.locale.LocaleMiddleware',#translation
     
     #local
     'accounts.middlewares.Enforce2FAMiddleware',
     'accounts.middlewares.AdminAccessMiddleware',
-
-    
-
 ]
 
 ROOT_URLCONF = 'a_django_starter.urls'
@@ -132,8 +138,6 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-
-                'accounts.context_processors.current_language_context',
             ],
         },
     },
@@ -170,7 +174,7 @@ else:  # Switch to PostgreSQL
 
 
 # Password validation
-# https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
+# https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -211,12 +215,31 @@ LOCALE_PATHS = [
 
 
 # * ----------------------------------------------------------------------------------------------------------
-# * AUthentication
+# * Caching & Rate Limiting
 # * ----------------------------------------------------------------------------------------------------------
-AUTHENTICATION_BACKENDS = [
-    'accounts.backends.AuthByEmailBackend',  # your email auth backend
-]
+REDIS_URL = config("REDIS_URL", default="")
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+    if DEBUG:
+        SILENCED_SYSTEM_CHECKS = ["django_ratelimit.E003", "django_ratelimit.W001"]
 
+RATELIMIT_VIEW = "accounts.views.custom_429"
+
+
+# * ----------------------------------------------------------------------------------------------------------
+# * Authentication
+# * ----------------------------------------------------------------------------------------------------------
 AUTH_USER_MODEL = "accounts.User"
 
 LOGIN_REDIRECT_URL = '/'
@@ -237,7 +260,11 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 #versioning (STATICFILES_STORAGE is deprecated since 5.1)
 STORAGES = {
     "staticfiles": {
-        "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"
+            if DJANGO_IS_PRODUCTION
+            else "django.contrib.staticfiles.storage.StaticFilesStorage"
+        ),
     },
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
@@ -249,26 +276,28 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # * ----------------------------------------------------------------------------------------------------------
-# * Mailing
+# * Mailing (Django 6.1 MAILERS)
 # * ----------------------------------------------------------------------------------------------------------
-
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-
-# Email server configuration
 if DJANGO_IS_PRODUCTION:
-    
-    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-    EMAIL_HOST = 'smtp.gmail.com'
-    EMAIL_USE_TLS = True
-
-    EMAIL_HOST_USER = config('EMAIL_HOST_USER')
-    EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
-    EMAIL_PORT = config('EMAIL_PORT', cast=int)
-    DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL')
-
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": config("EMAIL_HOST", default="smtp.gmail.com"),
+                "port": config("EMAIL_PORT", cast=int),
+                "username": config("EMAIL_HOST_USER"),
+                "password": config("EMAIL_HOST_PASSWORD"),
+                "use_tls": True,
+            },
+        },
+    }
+    DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL")
 else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
 
 
 # *--------------------------------------------------------------------

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Erreur{% endblock %}</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            height: 100%;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", Arial, Helvetica, sans-serif;
+            background: #1e3c72;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 24px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 560px;
+            text-align: center;
+        }
+
+        .code {
+            font-size: clamp(4rem, 16vw, 7rem);
+            font-weight: 700;
+            line-height: 1;
+            color: #00ccff;
+            text-shadow: 2px 2px 10px rgba(0, 0, 0, 0.5);
+            margin-bottom: 16px;
+        }
+
+        h1 {
+            font-size: clamp(1.25rem, 4vw, 1.75rem);
+            font-weight: 600;
+            color: #ecf0f1;
+            margin-bottom: 16px;
+        }
+
+        .message {
+            font-size: clamp(1rem, 2.5vw, 1.1rem);
+            line-height: 1.6;
+            color: #bdc3c7;
+            margin-bottom: 32px;
+        }
+
+        .message a {
+            color: #f39c12;
+            text-decoration: underline;
+        }
+
+        .message a:hover {
+            color: #ffb347;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 12px 28px;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #ffffff;
+            text-decoration: none;
+            border: 2px solid #f39c12;
+            border-radius: 999px;
+            background: #f39c12;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+
+        .btn:hover {
+            background: transparent;
+            color: #f39c12;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <div class="code">{% block code %}{% endblock %}</div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        <p class="message">{% block message %}{% endblock %}</p>
+        <div class="actions">
+            {% block actions %}
+            <a class="btn" href="/">Revenir à la page d'accueil</a>
+            {% endblock %}
+        </div>
+    </main>
+</body>
+</html>
